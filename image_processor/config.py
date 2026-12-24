@@ -1,0 +1,183 @@
+"""Central configuration loading and path management.
+
+All folder and file locations are resolved from ``settings.json`` (optionally
+overridden by the machine-specific ``settings.local.json`` next to it). No
+other module hardcodes project paths.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_SETTINGS_NAME = "settings.json"
+REQUIRED_SECTIONS = (
+    "paths",
+    "files",
+    "encoding",
+    "database",
+    "color_map",
+    "color_rules",
+    "color_refs",
+    "color_modifiers",
+    "color_families",
+    "color_space",
+)
+
+
+def deep_merge(base: dict, override: dict) -> dict:
+    """Recursively merge ``override`` into ``base`` (mutates and returns base)."""
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            deep_merge(base[key], value)
+        else:
+            base[key] = value
+    return base
+
+
+def load_settings(path: Path) -> dict:
+    """Load settings.json, then merge settings.local.json on top when present."""
+    path = Path(path)
+    if not path.exists():
+        raise SystemExit(f"settings file not found: {path}")
+    with path.open(encoding="utf-8") as fh:
+        data = json.load(fh)
+    local = path.with_name("settings.local.json")
+    if local.exists():
+        with local.open(encoding="utf-8") as fh:
+            deep_merge(data, json.load(fh))
+    for section in REQUIRED_SECTIONS:
+        if section not in data:
+            raise SystemExit(f"settings file is missing the '{section}' section: {path}")
+    return data
+
+
+def resolve_path(base_dir: Path, value: str) -> Path:
+    """Resolve an absolute/relative, environment-variable and ~ path."""
+    path = Path(os.path.expandvars(str(value))).expanduser()
+    return path if path.is_absolute() else (base_dir / path)
+
+
+def ensure_separate_output(source_dir: Path, output_dir: Path, source_label: str, output_label: str) -> None:
+    """Refuse to write outputs into the input tree (protects original images)."""
+    source = source_dir.resolve()
+    output = output_dir.resolve()
+    if output == source or source in output.parents:
+        raise SystemExit(
+            f"refusing to write {output_label} inside {source_label}: "
+            f"{output} is inside {source}"
+        )
+
+
+@dataclass(frozen=True)
+class Config:
+    """Immutable application configuration with resolved paths and settings."""
+
+    base_dir: Path
+    settings_file: Path
+    settings: dict[str, Any]
+
+    @classmethod
+    def load(cls, settings_file: str | Path | None = None, base_dir: str | Path | None = None) -> "Config":
+        base = Path(base_dir).resolve() if base_dir is not None else PROJECT_ROOT
+        if settings_file is None:
+            path = Path(os.environ.get("IMAGE_SETTINGS", str(base / DEFAULT_SETTINGS_NAME)))
+        else:
+            path = Path(settings_file)
+        return cls(base_dir=base, settings_file=path, settings=load_settings(path))
+
+    def with_paths(self, **overrides: str | Path) -> "Config":
+        """Return a copy with selected ``paths`` entries overridden."""
+        paths = dict(self.settings["paths"])
+        paths.update({key: str(value) for key, value in overrides.items()})
+        settings = dict(self.settings)
+        settings["paths"] = paths
+        return replace(self, settings=settings)
+
+    def path(self, key: str) -> Path:
+        return resolve_path(self.base_dir, self.settings["paths"][key])
+
+    # --- resolved locations ---------------------------------------------------
+    @property
+    def source_dir(self) -> Path:
+        return self.path("source_dir")
+
+    @property
+    def converted_dir(self) -> Path:
+        return self.path("converted_dir")
+
+    @property
+    def ai_edited_dir(self) -> Path:
+        return self.path("ai_edited_dir")
+
+    @property
+    def output_dir(self) -> Path:
+        return self.path("output_dir")
+
+    @property
+    def final_dir(self) -> Path:
+        return self.path("final_dir")
+
+    @property
+    def color_report_path(self) -> Path:
+        return self.path("color_report")
+
+    @property
+    def manifest_path(self) -> Path:
+        return self.path("manifest")
+
+    @property
+    def product_db_path(self) -> Path:
+        return self.path("product_db")
+
+    @property
+    def color_map_path(self) -> Path:
+        return self.path("color_map")
+
+    # --- settings sections ----------------------------------------------------
+    @property
+    def files(self) -> dict:
+        return self.settings["files"]
+
+    @property
+    def encoding(self) -> dict:
+        return self.settings["encoding"]
+
+    @property
+    def database(self) -> dict:
+        return self.settings["database"]
+
+    @property
+    def color_map(self) -> dict:
+        return self.settings["color_map"]
+
+    @property
+    def color_rules(self) -> dict:
+        return self.settings["color_rules"]
+
+    @property
+    def color_refs(self) -> dict:
+        return self.settings["color_refs"]
+
+    @property
+    def color_modifiers(self) -> dict:
+        return self.settings["color_modifiers"]
+
+    @property
+    def color_families(self) -> dict:
+        return self.settings["color_families"]
+
+    @property
+    def color_space(self) -> dict:
+        return self.settings["color_space"]
+
+    @property
+    def color_detection(self) -> dict:
+        return self.settings.get("color_detection", {})
+
+    @property
+    def color_matching(self) -> dict:
+        return self.settings.get("color_matching", {})

@@ -1,22 +1,61 @@
-__pycache__/
-*.pyc
-.pytest_cache/
-.venv/
-venv/
-converted/
-final image renamed/
-color.xlsx
-settings.local.json
-Product images/
-Product images raw/
-Product images photoroom/
+# --- Images and media (user content, never committed) -----------------------
 *.jpg
 *.jpeg
+*.jpe
 *.png
-*.webp
-*.heic
-*.heif
 *.gif
+*.webp
 *.bmp
 *.tif
 *.tiff
+*.heic
+*.heif
+*.avif
+*.svg
+*.ico
+*.psd
+*.raw
+*.cr2
+*.nef
+
+# --- Local data workspace (inputs, outputs, reports, manifest) -------------
+data/
+Product images/
+Product images raw/
+Product images photoroom/
+converted/
+final image renamed/
+color.xlsx
+
+# --- Temporary Excel lock files and partial outputs -------------------------
+~$*
+*.part.webp
+
+# --- Local machine-specific configuration and environments -----------------
+settings.local.json
+.venv/
+venv/
+env/
+
+# --- Python caches and test artifacts --------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# --- Temporary and OS files -------------------------------------------------
+Temp/
+temp/
+tmp/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini
