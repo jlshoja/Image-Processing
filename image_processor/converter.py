@@ -134,6 +134,7 @@ def _convert_tree(
     converted = []
     planned: dict[Path, Path] = {}
     total = len(sources)
+    target_root.mkdir(parents=True, exist_ok=True)
     logger.info(f"found {total} source file(s) in {source_root}  ->  {target_root}")
     for i, src in enumerate(sources, 1):
         pct = i / total * 100 if total else 100
