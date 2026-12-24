@@ -1,0 +1,62 @@
+# Changelog
+
+## 2.0.0 — 2026-12-24 — Codebase refactor and workflow cleanup
+
+### Summary
+
+Refactored the single-file script into a modular package while preserving all
+existing image processing algorithms, thresholds, naming rules and outputs.
+
+### Added
+
+- `image_processor/` package with focused modules: `config`, `logging_setup`,
+  `text`, `color_math`, `color_detection`, `color_naming`, `database`,
+  `manifest`, `report`, `converter`, `processor`, `cli`, `__main__`.
+- `python -m image_processor [convert|process]` entry point (existing
+  `python process_images.py ...` remains supported).
+- Central `Config` object with resolved paths and output-inside-input safety
+  check (`ensure_separate_output`).
+- Structured console logging replacing scattered `print` calls.
+- Organized workflow directories: `data/input/originals`,
+  `data/input/photoroom`, `data/output/converted`, `data/output/processed`,
+  `data/reports/color-report.xlsx`.
+- `settings.local.json.example` sample for machine-specific Excel paths.
+- Documentation: `README.md` (rewritten), `ARCHITECTURE.md`, `WORKFLOW.md`,
+  this `CHANGELOG.md`.
+- Split test suite under `tests/` (40 tests) covering text helpers, color
+  detection/matching, compression, database parsing, workflow idempotency,
+  error handling, path safety and default directory layout.
+
+### Changed
+
+- `settings.json`: default paths point to the new `data/` structure; manifest
+  path is now a full path (`data/output/processed/manifest.json`).
+- `run.bat`: clearer labels showing input/output folders; invokes
+  `python -m image_processor`.
+- Existing data directories were migrated (verified by count and SHA-256 hash)
+  without modifying any image bytes.
+- `.gitignore` expanded to ignore all image/media files, the `data/` workspace,
+  generated reports, environment/caches, temp files and Excel lock files.
+
+### Removed
+
+- Monolithic logic in `process_images.py` (now a thin compatibility wrapper).
+- Unused legacy helpers `pick_color` and `nearest_allowed` (no longer used by
+  the runtime color-assignment workflow; behavior covered via `assign_colors`
+  and detection tests).
+- Obsolete `color_rules` keys (`background_max_s`, `background_min_v`,
+  `highlight_max_v`, `fallback_max_v`, `fallback_min_s`, `fallback_min_v`) and
+  unused `color_matching.neutral_penalty_per_chroma`.
+- Obsolete empty directories (`AI Edited Images/`, `files/`, `Temp/`) and
+  development clutter (`.pytest_cache/`, `__pycache__/`, root `__init__.py`,
+  root `conftest.py`, stale Excel lock file `~$color.xlsx`).
+- Old root test file `test_process_images.py` (replaced by `tests/`).
+
+### Behavior notes
+
+- Image processing algorithms and quality settings were not changed.
+- Product outputs and manifest format are unchanged; existing outputs remain
+  compatible.
+- Folder names for inputs/outputs/report changed to the organized `data/` tree
+  (old names remain ignored in `.gitignore`).
+- No runtime dependencies were added or removed.

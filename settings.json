@@ -1,11 +1,11 @@
 {
   "paths": {
-    "source_dir": "Product images raw",
-    "converted_dir": "converted",
-    "photoroom_dir": "Product images photoroom",
-    "output_dir": "final image renamed",
-    "color_report": "color.xlsx",
-    "manifest": "manifest.json",
+    "source_dir": "data/input/originals",
+    "converted_dir": "data/output/converted",
+    "photoroom_dir": "data/input/photoroom",
+    "output_dir": "data/output/processed",
+    "color_report": "data/reports/color-report.xlsx",
+    "manifest": "data/output/processed/manifest.json",
     "product_db": "Product Database .xlsx",
     "color_map": "color_mapping.xlsx"
   },
@@ -66,12 +66,6 @@
     "english_header": "English"
   },
   "color_rules": {
-    "background_max_s": 0.15,
-    "background_min_v": 0.55,
-    "highlight_max_v": 0.97,
-    "fallback_max_v": 0.9,
-    "fallback_min_s": 0.1,
-    "fallback_min_v": 0.6,
     "min_pixels": 2000,
     "dark_percentile": 25,
     "dark_value": 0.35,
@@ -266,7 +260,6 @@
     "identity_hue_weight": 0.5,
     "identity_saturation_weight": 0.4,
     "identity_lightness_weight": 0.5,
-    "neutral_penalty_per_chroma": 6.0,
     "max_hue_penalty": 90.0
   }
 }

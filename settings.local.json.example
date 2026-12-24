@@ -1,0 +1,6 @@
+{
+  "paths": {
+    "product_db": "C:\\path\\to\\Product Database .xlsx",
+    "color_map": "C:\\path\\to\\color_mapping.xlsx"
+  }
+}
