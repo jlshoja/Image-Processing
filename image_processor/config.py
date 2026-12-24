@@ -110,12 +110,16 @@ class Config:
         return self.path("converted_dir")
 
     @property
-    def photoroom_dir(self) -> Path:
-        return self.path("photoroom_dir")
+    def ai_edited_dir(self) -> Path:
+        return self.path("ai_edited_dir")
 
     @property
     def output_dir(self) -> Path:
         return self.path("output_dir")
+
+    @property
+    def final_dir(self) -> Path:
+        return self.path("final_dir")
 
     @property
     def color_report_path(self) -> Path:

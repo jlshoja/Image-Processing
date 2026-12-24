@@ -1,9 +1,10 @@
 {
   "paths": {
     "source_dir": "data/input/originals",
-    "converted_dir": "data/output/converted",
-    "photoroom_dir": "data/input/photoroom",
+    "converted_dir": "data/output/ai-upload",
+    "ai_edited_dir": "data/input/ai-edited",
     "output_dir": "data/output/processed",
+    "final_dir": "data/output/site-ready",
     "color_report": "data/reports/color-report.xlsx",
     "manifest": "data/output/processed/manifest.json",
     "product_db": "Product Database .xlsx",

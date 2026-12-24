@@ -23,7 +23,7 @@ def save_manifest(manifest: dict, config: Config) -> None:
 
 
 def source_key(src: Path, config: Config) -> str:
-    return src.relative_to(config.photoroom_dir).as_posix()
+    return src.relative_to(config.ai_edited_dir).as_posix()
 
 
 def manifest_records(manifest: dict) -> list[dict]:

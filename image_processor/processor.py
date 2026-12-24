@@ -1,4 +1,4 @@
-"""Process workflow: name Photoroom product photos by their product color."""
+"""Process workflow: name AI-edited product photos by their product color."""
 from __future__ import annotations
 
 import logging
@@ -18,14 +18,14 @@ from .text import is_featured, norm_code
 logger = logging.getLogger(__name__)
 
 
-def find_photoroom_sources(config: Config) -> list[Path]:
-    photoroom_root = config.photoroom_dir
-    if not photoroom_root.exists():
-        raise SystemExit(f"photoroom folder not found: {photoroom_root}")
+def find_ai_edited_sources(config: Config) -> list[Path]:
+    ai_edited_root = config.ai_edited_dir
+    if not ai_edited_root.exists():
+        raise SystemExit(f"ai-edited folder not found: {ai_edited_root}")
     supported = {ext.lower() for ext in config.files["supported_extensions"]}
     return [
         p
-        for p in sorted(photoroom_root.rglob("*"))
+        for p in sorted(ai_edited_root.rglob("*"))
         if p.is_file() and p.suffix.lower() in supported
     ]
 
@@ -43,10 +43,10 @@ def _name_taken(out: str, folder: str, existing_stems: set[str], config: Config)
 
 def process(sources: list[Path], config: Config) -> None:
     config = require_inputs(config)
-    ensure_separate_output(config.photoroom_dir, config.output_dir, "photoroom input", "processed output")
+    ensure_separate_output(config.ai_edited_dir, config.output_dir, "ai-edited input", "processed output")
     manifest = load_manifest(config)
     output_root = config.output_dir
-    photoroom_root = config.photoroom_dir
+    ai_edited_root = config.ai_edited_dir
     featured_keywords = config.files.get("featured_keywords", [])
     featured_suffix = config.files.get("featured_suffix", "main")
     assignment_penalty = float(config.color_detection.get("assignment_penalty", 18))
@@ -71,7 +71,7 @@ def process(sources: list[Path], config: Config) -> None:
     existing_stems = {Path(entry["output"]).stem for entry in manifest.values()}
     pending = [src for src in sorted(sources) if source_key(src, config) not in manifest]
     logger.info(
-        f"found {len(sources)} image(s) in {photoroom_root.name}, "
+        f"found {len(sources)} image(s) in {ai_edited_root.name}, "
         f"{len(pending)} new ({len(sources) - len(pending)} already in manifest)"
     )
 
@@ -109,7 +109,7 @@ def process(sources: list[Path], config: Config) -> None:
 
     for folder, files in groups.items():
         folder_name = folder.name
-        if folder == photoroom_root:
+        if folder == ai_edited_root:
             for src in files:
                 done += 1
                 logger.info(

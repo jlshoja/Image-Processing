@@ -1,4 +1,4 @@
-"""Convert workflow: turn source images into WebP files under a size limit."""
+"""WebP conversion stages: upload preparation for AI and final site output."""
 from __future__ import annotations
 
 import logging
@@ -98,30 +98,47 @@ def convert_file(src: Path, dest: Path, config: Config) -> tuple[int, str, float
     return quality, "compressed", time.perf_counter() - started
 
 
-def find_sources(config: Config) -> list[Path]:
-    root = config.source_dir
-    excluded = {config.converted_dir.name, config.output_dir.name}
+def _supported_extensions(config: Config) -> set[str]:
+    return {ext.lower() for ext in config.files["supported_extensions"]}
+
+
+def _find_images(root: Path, config: Config, excluded_names: set[str]) -> list[Path]:
+    supported = _supported_extensions(config)
     return [
         p
         for p in sorted(root.rglob("*"))
         if p.is_file()
-        and p.suffix.lower() in {ext.lower() for ext in config.files["supported_extensions"]}
-        and not set(p.relative_to(root).parts).intersection(excluded)
+        and p.suffix.lower() in supported
+        and not set(p.relative_to(root).parts).intersection(excluded_names)
     ]
 
 
-def convert(sources: list[Path], config: Config) -> list[Path]:
-    ensure_separate_output(config.source_dir, config.converted_dir, "source originals", "converted output")
+def find_sources(config: Config) -> list[Path]:
+    """Original photos to compress for uploading to the AI editor."""
+    excluded = {config.converted_dir.name, config.output_dir.name, config.final_dir.name}
+    return _find_images(config.source_dir, config, excluded)
+
+
+def find_processed_sources(config: Config) -> list[Path]:
+    """Color-named processed images to convert into final site-ready WebP files."""
+    return _find_images(config.output_dir, config, set())
+
+
+def _convert_tree(
+    sources: list[Path],
+    source_root: Path,
+    target_root: Path,
+    config: Config,
+    action: str,
+) -> list[Path]:
     converted = []
     planned: dict[Path, Path] = {}
-    root = config.source_dir
-    convert_root = config.converted_dir
     total = len(sources)
-    logger.info(f"found {total} source file(s) in {root}  ->  {convert_root}")
+    logger.info(f"found {total} source file(s) in {source_root}  ->  {target_root}")
     for i, src in enumerate(sources, 1):
         pct = i / total * 100 if total else 100
-        rel = src.relative_to(root)
-        dest = (convert_root / rel.parent / f"{src.stem}.webp").resolve()
+        rel = src.relative_to(source_root)
+        dest = (target_root / rel.parent / f"{src.stem}.webp").resolve()
         if dest in planned and planned[dest] != src:
             # a.jpg and a.png in one folder would both become a.webp
             alt = dest.with_name(f"{src.stem}_{src.suffix.lstrip('.').lower()}.webp")
@@ -143,9 +160,23 @@ def convert(sources: list[Path], config: Config) -> list[Path]:
         converted.append(dest)
         kb = dest.stat().st_size / 1024
         logger.info(
-            f"[{i}/{total} {pct:.0f}%] convert: {rel} -> "
-            f"{convert_root.name}/{dest.relative_to(convert_root)}  {kb:.1f} KB  "
+            f"[{i}/{total} {pct:.0f}%] {action}: {rel} -> "
+            f"{target_root.name}/{dest.relative_to(target_root)}  {kb:.1f} KB  "
             f"q={quality}  {mode}  {seconds:.1f} s"
         )
-    logger.info(f"[100%] convert: {total} file(s) checked.\n")
+    logger.info(f"[100%] {action}: {total} file(s) checked.\n")
     return converted
+
+
+def convert(sources: list[Path], config: Config) -> list[Path]:
+    """Stage 1: convert original photos to WebP under 100 KB for AI upload."""
+    ensure_separate_output(config.source_dir, config.converted_dir, "source originals", "converted output")
+    return _convert_tree(sources, config.source_dir, config.converted_dir, config, "convert")
+
+
+def finalize(config: Config, sources: list[Path] | None = None) -> list[Path]:
+    """Stage 3: convert processed images to final WebP under 100 KB for the site."""
+    ensure_separate_output(config.output_dir, config.final_dir, "processed images", "site-ready output")
+    if sources is None:
+        sources = find_processed_sources(config)
+    return _convert_tree(sources, config.output_dir, config.final_dir, config, "finalize")

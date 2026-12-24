@@ -5,8 +5,8 @@ import pytest
 from PIL import Image
 
 import image_processor.processor as processor
-from image_processor.converter import convert, find_sources
-from image_processor.processor import find_photoroom_sources, process
+from image_processor.converter import convert, finalize, find_sources
+from image_processor.processor import find_ai_edited_sources, process
 
 
 def on_white(color, size=200, box=100):
@@ -22,7 +22,7 @@ def names(folder: Path):
 
 @pytest.fixture
 def workspace(tmp_path, config):
-    photoroom = tmp_path / "photoroom"
+    ai_edited = tmp_path / "ai-edited"
     output = tmp_path / "final"
     for folder, name, color in [
         ("AB1", "main.png", (40, 90, 180)),     # blue, featured
@@ -31,8 +31,8 @@ def workspace(tmp_path, config):
         ("CD2", "x.png", (200, 30, 30)),         # single color product -> blue
         ("ZZ9", "y.png", (200, 30, 30)),         # not in database
     ]:
-        (photoroom / folder).mkdir(parents=True, exist_ok=True)
-        on_white(color).save(photoroom / folder / name)
+        (ai_edited / folder).mkdir(parents=True, exist_ok=True)
+        on_white(color).save(ai_edited / folder / name)
 
     db = tmp_path / "db.xlsx"
     wb = openpyxl.Workbook()
@@ -52,8 +52,9 @@ def workspace(tmp_path, config):
     wb.save(cmap)
 
     cfg = config.with_paths(
-        photoroom_dir=str(photoroom),
+        ai_edited_dir=str(ai_edited),
         output_dir=str(output),
+        final_dir=str(tmp_path / "site-ready"),
         product_db=str(db),
         color_map=str(cmap),
         color_report=str(tmp_path / "color.xlsx"),
@@ -64,13 +65,13 @@ def workspace(tmp_path, config):
 
 def test_process_renames_by_color_without_converting(workspace):
     tmp_path, cfg = workspace
-    process(find_photoroom_sources(cfg), cfg)
+    process(find_ai_edited_sources(cfg), cfg)
     out = tmp_path / "final"
     assert names(out / "AB1") == ["AB1-blue-main.png", "AB1-red-01.png", "AB1-red-02.png"]
     assert names(out / "CD2") == ["CD2-blue-01.png"]       # single color, no detection
     assert names(out / "ZZ9") == ["ZZ9-red-01.png"]        # detected only
     # copied unchanged
-    src = Image.open(tmp_path / "photoroom" / "AB1" / "b.png")
+    src = Image.open(tmp_path / "ai-edited" / "AB1" / "b.png")
     dst = Image.open(out / "AB1" / "AB1-red-01.png")
     assert src.size == dst.size and src.tobytes() == dst.tobytes()
 
@@ -83,14 +84,14 @@ def test_process_renames_by_color_without_converting(workspace):
 
 def test_process_is_idempotent_and_recovers_deleted_outputs(workspace):
     tmp_path, cfg = workspace
-    process(find_photoroom_sources(cfg), cfg)
+    process(find_ai_edited_sources(cfg), cfg)
     out = tmp_path / "final"
     before = names(out / "AB1")
-    process(find_photoroom_sources(cfg), cfg)
+    process(find_ai_edited_sources(cfg), cfg)
     assert names(out / "AB1") == before
 
     (out / "AB1" / "AB1-red-01.png").unlink()
-    process(find_photoroom_sources(cfg), cfg)
+    process(find_ai_edited_sources(cfg), cfg)
     assert names(out / "AB1") == before
 
 
@@ -104,15 +105,15 @@ def test_manifest_is_saved_per_image(workspace, monkeypatch):
         real(manifest, config)
 
     monkeypatch.setattr(processor, "save_manifest", wrapped)
-    process(find_photoroom_sources(cfg), cfg)
+    process(find_ai_edited_sources(cfg), cfg)
     assert max(calls) == 5 and calls[0] == 1
 
 
 def test_corrupt_image_is_reported_not_fatal(workspace):
     tmp_path, cfg = workspace
-    bad = tmp_path / "photoroom" / "AB1" / "bad.png"
+    bad = tmp_path / "ai-edited" / "AB1" / "bad.png"
     bad.write_bytes(b"not an image")
-    process(find_photoroom_sources(cfg), cfg)
+    process(find_ai_edited_sources(cfg), cfg)
     wb = openpyxl.load_workbook(tmp_path / "color.xlsx")
     problems = [r[2] for r in wb["missing"].iter_rows(min_row=2, values_only=True)]
     assert any(p.startswith("could not read image") for p in problems)
@@ -123,7 +124,7 @@ def test_process_aborts_before_touching_images_when_database_missing(workspace):
     tmp_path, cfg = workspace
     cfg = cfg.with_paths(product_db=str(tmp_path / "nope.xlsx"))
     with pytest.raises(SystemExit) as exc:
-        process(find_photoroom_sources(cfg), cfg)
+        process(find_ai_edited_sources(cfg), cfg)
     assert "product database not found" in str(exc.value)
     assert not (tmp_path / "final").exists()
 
@@ -136,19 +137,20 @@ def test_single_color_product_does_not_need_reference_color(workspace):
     cmap = openpyxl.load_workbook(tmp_path / "map.xlsx")
     cmap.active.append(["زرشکی", "Zorgh"])
     cmap.save(tmp_path / "map.xlsx")
-    (tmp_path / "photoroom" / "GH4").mkdir()
-    on_white((200, 30, 30)).save(tmp_path / "photoroom" / "GH4" / "z.png")
+    (tmp_path / "ai-edited" / "GH4").mkdir()
+    on_white((200, 30, 30)).save(tmp_path / "ai-edited" / "GH4" / "z.png")
 
-    process(find_photoroom_sources(cfg), cfg)
+    process(find_ai_edited_sources(cfg), cfg)
     assert names(tmp_path / "final" / "GH4") == ["GH4-zorgh-01.png"]
 
 
 def test_default_paths_use_organized_workflow_structure(config):
     base = config.base_dir
     assert config.source_dir == base / "data" / "input" / "originals"
-    assert config.photoroom_dir == base / "data" / "input" / "photoroom"
-    assert config.converted_dir == base / "data" / "output" / "converted"
+    assert config.ai_edited_dir == base / "data" / "input" / "ai-edited"
+    assert config.converted_dir == base / "data" / "output" / "ai-upload"
     assert config.output_dir == base / "data" / "output" / "processed"
+    assert config.final_dir == base / "data" / "output" / "site-ready"
     assert config.color_report_path == base / "data" / "reports" / "color-report.xlsx"
     assert config.manifest_path == base / "data" / "output" / "processed" / "manifest.json"
     assert config.product_db_path != config.color_map_path
@@ -165,3 +167,40 @@ def test_convert_refuses_output_inside_source(tmp_path, config):
     with pytest.raises(SystemExit) as exc:
         convert(find_sources(cfg), cfg)
     assert "refusing to write converted output inside source originals" in str(exc.value)
+
+
+def test_finalize_converts_processed_to_site_ready_webp(tmp_path, config):
+    processed = tmp_path / "processed"
+    (processed / "AB1").mkdir(parents=True)
+    png_file = processed / "AB1" / "AB1-blue-01.png"
+    on_white((40, 90, 180), size=600, box=500).save(png_file)
+    webp_file = processed / "AB1" / "AB1-red-01.webp"
+    on_white((200, 30, 30), size=120, box=100).save(webp_file, format="WEBP", quality=80)
+    (processed / "manifest.json").write_text("{}", encoding="utf-8")
+    png_before = png_file.read_bytes()
+    webp_before = webp_file.read_bytes()
+
+    site = tmp_path / "site-ready"
+    cfg = config.with_paths(output_dir=str(processed), final_dir=str(site))
+    out = finalize(cfg)
+    assert sorted(p.name for p in out) == ["AB1-blue-01.webp", "AB1-red-01.webp"]
+    for path in out:
+        assert path.suffix == ".webp"
+        assert path.parent == site / "AB1"
+        assert path.stat().st_size <= config.encoding["max_bytes"]
+    # intermediate processed files are unchanged
+    assert png_file.read_bytes() == png_before
+    assert webp_file.read_bytes() == webp_before
+
+
+def test_finalize_refuses_output_inside_processed(tmp_path, config):
+    processed = tmp_path / "processed"
+    processed.mkdir()
+    on_white((40, 90, 180)).save(processed / "a.png")
+    cfg = config.with_paths(
+        output_dir=str(processed),
+        final_dir=str(processed / "site-ready"),
+    )
+    with pytest.raises(SystemExit) as exc:
+        finalize(cfg)
+    assert "refusing to write site-ready output inside processed images" in str(exc.value)

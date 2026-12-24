@@ -3,14 +3,16 @@
 ## Overview
 
 The application is a Python package (`image_processor`) with a thin CLI entry
-point (`process_images.py` and `python -m image_processor`). It implements two
-independent workflows over a shared configuration and image/color library:
+point (`process_images.py` and `python -m image_processor`). It implements the
+Luxbaz product-image workflow around an external AI editing step:
 
-- **convert** – WebP compression pipeline (`converter.py`)
-- **process** – product-color detection and renaming pipeline (`processor.py`)
+- **convert** – compress original photos to WebP under 100 KB for AI upload
+- **process** – color detection/matching and naming of AI-edited photos
+- **finalize** – convert processed photos to WebP under 100 KB for the website
 
 There is no GUI framework: user interaction happens through `run.bat` (menu) and
-the command-line interface.
+the command-line interface. The application never calls Photoroom or any AI
+service; it processes files placed in the configured folders.
 
 ## Module responsibilities
 
@@ -18,7 +20,8 @@ the command-line interface.
 | --- | --- |
 | `process_images.py` | Backward-compatible launcher; delegates to `image_processor.cli.main`. |
 | `image_processor/__main__.py` | Enables `python -m image_processor`. |
-| `image_processor/cli.py` | Parses `convert` / `process`, loads `Config`, configures logging, prints usage and runs the chosen workflow. |
+| `image_processor/__init__.py` | Registers HEIF/HEIC support (`pillow-heif`) and package version. |
+| `image_processor/cli.py` | Parses `convert` / `process` / `finalize`, loads `Config`, configures logging, prints usage and runs the chosen workflow. |
 | `image_processor/config.py` | Loads `settings.json` + merges `settings.local.json`, validates required sections, resolves all paths, provides immutable `Config` and output-safety check. |
 | `image_processor/logging_setup.py` | Configures console logging (UTF-8 safe for Persian/Arabic names on Windows). |
 | `image_processor/text.py` | Persian/Arabic normalization, digit normalization, product code normalization, slug generation, trailing count removal, featured-name detection. |
@@ -26,10 +29,10 @@ the command-line interface.
 | `image_processor/color_detection.py` | Downscaled image loading for color analysis, background estimation, object pixel masking, dominant object color, HSV rule-based color naming. |
 | `image_processor/color_naming.py` | Color reference/modifier resolution, canonical color names, color clustering, Hungarian assignment, per-product color assignment. |
 | `image_processor/database.py` | Locating input workbooks, reading the product database and color-mapping Excel files, resolving Persian color names to English names. |
-| `image_processor/manifest.py` | Load/save `manifest.json` atomically, source keys relative to the Photoroom folder, manifest record listing. |
+| `image_processor/manifest.py` | Load/save `manifest.json` atomically, source keys relative to the AI-edited folder, manifest record listing. |
 | `image_processor/report.py` | Writes the Excel color report (`detected` and `missing` sheets). |
-| `image_processor/converter.py` | Convert workflow: source discovery, image preparation, WebP quality search/blur fallback, collision-safe output naming, temp-file writes. |
-| `image_processor/processor.py` | Process workflow: source discovery, manifest resume, color detection/assignment, product naming, copying files unchanged, report generation. |
+| `image_processor/converter.py` | WebP conversion engine shared by `convert` (originals → ai-upload) and `finalize` (processed → site-ready): quality search/blur fallback, collision-safe naming, temp-file atomic writes. |
+| `image_processor/processor.py` | Process workflow: AI-edited source discovery, manifest resume, color detection/assignment, product naming, copying files unchanged, report generation. |
 
 ## Component relationships
 
@@ -40,6 +43,7 @@ run.bat / CLI
    cli.py ──► config.py (Config)
      │
      ├──► converter.py ──► config.py
+     │      (convert, finalize)
      │
      └──► processor.py ──► database.py ──► color_naming.py ──► color_math.py
                 │                                ▲
@@ -55,7 +59,14 @@ an explicit `Config` object rather than module-level globals.
 
 ## Configuration and paths
 
-- `settings.json` holds shared settings (committed).
+- `settings.json` holds shared settings (committed):
+  - `paths.source_dir` → `data/input/originals`
+  - `paths.converted_dir` → `data/output/ai-upload`
+  - `paths.ai_edited_dir` → `data/input/ai-edited`
+  - `paths.output_dir` → `data/output/processed`
+  - `paths.final_dir` → `data/output/site-ready`
+  - `paths.color_report` → `data/reports/color-report.xlsx`
+  - `paths.manifest` → `data/output/processed/manifest.json`
 - `settings.local.json` (next to the settings file, gitignored) is deep-merged
   on top, typically overriding `paths.product_db` and `paths.color_map`.
 - `IMAGE_SETTINGS` optionally selects another settings file.
@@ -64,17 +75,22 @@ an explicit `Config` object rather than module-level globals.
   `color_families`, `color_space`); `color_detection` and `color_matching`
   sections have built-in defaults.
 - `Config` is frozen and exposes resolved paths (`source_dir`, `converted_dir`,
-  `photoroom_dir`, `output_dir`, `color_report_path`, `manifest_path`,
-  `product_db_path`, `color_map_path`). No module hardcodes directory names.
+  `ai_edited_dir`, `output_dir`, `final_dir`, `color_report_path`,
+  `manifest_path`, `product_db_path`, `color_map_path`). No module hardcodes
+  directory names.
 - `ensure_separate_output` refuses to run a workflow when its output directory
-  is the input directory or lies inside it, protecting original images.
+  is its input directory or lies inside it, protecting original and
+  intermediate images.
 
 ## Design decisions
 
 - **Incremental package extraction instead of a rewrite.** All existing
   processing algorithms, thresholds, naming rules, report format and manifest
-  format were preserved verbatim; only organization, configuration handling,
-  logging, error paths and documentation changed.
+  format were preserved; only organization, configuration handling, logging,
+  error paths, workflow stages and documentation changed.
+- **Shared conversion engine.** `convert` and `finalize` both use the same
+  tested WebP compression pipeline with different configured source/target
+  directories.
 - **Explicit configuration injection.** Functions receive `Config` instead of
   importing mutable module globals, making tests isolated and configuration
   changes traceable.
@@ -86,5 +102,5 @@ an explicit `Config` object rather than module-level globals.
   `run.bat` continue to work; `python -m image_processor ...` is the preferred
   form.
 - **Testability.** Unit tests cover text normalization, color matching,
-  compression, database parsing and the complete process workflow; tests use a
-  temporary `Config` instead of mutating module globals.
+  compression, database parsing, the process workflow, finalize conversion and
+  path safety; tests use a temporary `Config` instead of mutating globals.

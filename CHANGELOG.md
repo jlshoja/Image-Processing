@@ -1,5 +1,41 @@
 # Changelog
 
+## 2.1.0 — 2026-12-24 — Align workflow with real AI-editing pipeline
+
+### Summary
+
+Updated the application and folder structure to match the real workflow:
+original photos → WebP under 100 KB → external AI editing → color naming →
+WebP under 100 KB for the website.
+
+### Added
+
+- `finalize` workflow and CLI mode (`python -m image_processor finalize`) that
+  converts processed images to WebP under 100 KB in `data/output/site-ready/`
+  preserving product-code folders and color-based names.
+- `finalize` menu option (option 3) in `run.bat`; menu labels now show all
+  input/output folders.
+- `paths.final_dir` setting (`data/output/site-ready`).
+- `find_processed_sources` and shared conversion tree logic in `converter.py`.
+- Tests for finalize conversion, size limit, format, intermediate preservation
+  and output-inside-input protection (43 tests total).
+
+### Changed
+
+- Renamed folder `data/input/photoroom` → `data/input/ai-edited` and config key
+  `paths.photoroom_dir` → `paths.ai_edited_dir`; renamed processor helper to
+  `find_ai_edited_sources`.
+- Renamed stage-1 output `data/output/converted` → `data/output/ai-upload`
+  (config key `paths.converted_dir` kept, now points to `data/output/ai-upload`).
+- Updated README, ARCHITECTURE, WORKFLOW docs and CLI usage for the three-stage
+  workflow.
+- Migrated existing data (191 AI-edited images, 1 converted image) with
+  count/SHA-256 verification; existing manifest remained valid.
+
+### Removed
+
+- Photoroom terminology from code, configuration, documentation and UI.
+
 ## 2.0.0 — 2026-12-24 — Codebase refactor and workflow cleanup
 
 ### Summary
