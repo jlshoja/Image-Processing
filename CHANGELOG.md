@@ -36,6 +36,12 @@ WebP under 100 KB for the website.
 
 - Photoroom terminology from code, configuration, documentation and UI.
 
+### Fixed
+
+- `convert` and `finalize` now create their target folders even when there are
+  no source images, so `data/output/site-ready/` exists immediately.
+- Added a test for empty `finalize` folder creation (44 tests total).
+
 ## 2.0.0 — 2026-12-24 — Codebase refactor and workflow cleanup
 
 ### Summary

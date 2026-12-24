@@ -193,6 +193,15 @@ def test_finalize_converts_processed_to_site_ready_webp(tmp_path, config):
     assert webp_file.read_bytes() == webp_before
 
 
+def test_finalize_creates_site_ready_folder_even_when_empty(tmp_path, config):
+    processed = tmp_path / "processed"
+    processed.mkdir()
+    site = tmp_path / "site-ready"
+    cfg = config.with_paths(output_dir=str(processed), final_dir=str(site))
+    assert finalize(cfg) == []
+    assert site.is_dir()
+
+
 def test_finalize_refuses_output_inside_processed(tmp_path, config):
     processed = tmp_path / "processed"
     processed.mkdir()
