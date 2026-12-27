@@ -142,6 +142,7 @@ python -m pytest
 
 ## Documentation
 
+- `HANDOFF.md` – current project state and how to continue in a new chat
 - `ARCHITECTURE.md` – module structure and design decisions
 - `WORKFLOW.md` – complete input/output workflow and file rules
 - `CHANGELOG.md` – changes made in the refactoring
