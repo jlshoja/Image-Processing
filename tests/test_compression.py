@@ -1,7 +1,8 @@
 import numpy as np
+import pytest
 from PIL import Image
 
-from image_processor.converter import compress, convert, find_sources
+from image_processor.converter import compress, convert, find_sources, validate_webp
 
 
 def solid(color, size=(120, 120)):
@@ -34,6 +35,16 @@ def test_convert_handles_same_stem_collision(tmp_path, config):
     assert len({p for p in out}) == 2
     assert all(p.exists() for p in out)
     assert not list((tmp_path / "conv").rglob("*.part.webp"))
+
+
+def test_validate_webp_accepts_real_webp_and_rejects_other_formats(tmp_path):
+    good = tmp_path / "good.webp"
+    solid((10, 20, 30)).save(good, format="WEBP")
+    validate_webp(good)
+    bad = tmp_path / "fake.webp"
+    solid((10, 20, 30)).save(bad, format="PNG")
+    with pytest.raises(ValueError):
+        validate_webp(bad)
 
 
 def test_convert_preserves_originals(tmp_path, config):

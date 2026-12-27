@@ -1,19 +1,30 @@
-"""Process workflow: name AI-edited product photos by their product color."""
+"""Merged process workflow: Persian filename labels, color matching and final
+WebP conversion in a single stage.
+
+Outputs are written directly as validated site-ready WebP files named
+``<product-code>_<Color>[_<View>][_NN].webp``.
+"""
 from __future__ import annotations
 
 import logging
 import re
-import shutil
 from pathlib import Path
 
 from .color_detection import detect_color, load_for_color, object_rgb
 from .color_math import color_distance, rgb_hex
-from .color_naming import assign_colors
+from .color_naming import assign_colors, canonical_color
 from .config import Config, ensure_separate_output
-from .database import load_database, require_inputs
+from .converter import convert_file, validate_webp
+from .database import load_color_entries, load_database, require_inputs
 from .manifest import load_manifest, manifest_records, save_manifest, source_key
+from .naming import (
+    build_standard_stem,
+    color_filename_token,
+    compile_color_patterns,
+    parse_filename,
+)
 from .report import write_color_report
-from .text import is_featured, norm_code
+from .text import norm_code, slug
 
 logger = logging.getLogger(__name__)
 
@@ -37,18 +48,48 @@ def _glob_escape(text: str) -> str:
 def _name_taken(out: str, folder: str, existing_stems: set[str], config: Config) -> bool:
     if out in existing_stems:
         return True
-    target = config.output_dir / folder
+    target = config.final_dir / folder
     return target.exists() and any(target.glob(f"{_glob_escape(out)}.*"))
+
+
+def _auto_color_tokens(entries: list[tuple[str, str]], config: Config) -> dict[str, str]:
+    """Map internal canonical auto-detected color names to filename tokens."""
+    tokens: dict[str, str] = {}
+    exact: dict[str, str] = {}
+    for _persian, english in entries:
+        canonical = canonical_color(slug(english), config)
+        token = color_filename_token(english)
+        tokens.setdefault(canonical, token)
+        if slug(english) == canonical:
+            exact.setdefault(canonical, token)
+    tokens.update(exact)
+    return tokens
+
+
+def _convert_to_webp(src: Path, dest: Path, config: Config) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(f"{dest.stem}.part.webp")
+    try:
+        convert_file(src, tmp, config)
+        validate_webp(tmp)
+        tmp.replace(dest)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def process(sources: list[Path], config: Config) -> None:
     config = require_inputs(config)
-    ensure_separate_output(config.ai_edited_dir, config.output_dir, "ai-edited input", "processed output")
+    ensure_separate_output(
+        config.ai_edited_dir,
+        config.final_dir,
+        "ai-edited input",
+        "site-ready output",
+    )
+    output_root = config.final_dir
+    output_root.mkdir(parents=True, exist_ok=True)
     manifest = load_manifest(config)
-    output_root = config.output_dir
     ai_edited_root = config.ai_edited_dir
-    featured_keywords = config.files.get("featured_keywords", [])
-    featured_suffix = config.files.get("featured_suffix", "main")
     assignment_penalty = float(config.color_detection.get("assignment_penalty", 18))
 
     # an output that was deleted by hand must be produced again
@@ -85,6 +126,9 @@ def process(sources: list[Path], config: Config) -> None:
             "warning: these colors have no reference color and cannot be matched "
             f"(add them to color_refs in settings.json): {', '.join(no_ref)}"
         )
+    entries = load_color_entries(config)
+    color_patterns = compile_color_patterns(entries)
+    auto_tokens = _auto_color_tokens(entries, config)
 
     if not pending:
         logger.info("process: no new images.")
@@ -118,6 +162,7 @@ def process(sources: list[Path], config: Config) -> None:
             continue
         code = norm_code(folder_name)
         allowed = products.get(code, [])
+        allowed_names = {name for name, _ in allowed}
 
         if folder_name not in announced:
             announced.add(folder_name)
@@ -133,78 +178,135 @@ def process(sources: list[Path], config: Config) -> None:
                 no_colors.append((folder_name, "", reason))
                 logger.info(f"colors for {folder_name}: {reason}, using detected color")
 
-        if len(allowed) == 1:
-            # single-color product: no detection needed
-            entries = [(src, None, "single color", "") for src in files]
-        else:
-            entries = []
-            for src in files:
-                try:
-                    img, alpha = load_for_color(src, config)
-                    rgb = object_rgb(img, alpha, config)
-                    entries.append(
-                        (src, rgb, detect_color(img, alpha, config), rgb_hex(rgb))
-                    )
-                except Exception as exc:  # unreadable/corrupt image: report and go on
-                    done += 1
-                    logger.error(f"[{done}/{total}] ERROR {source_key(src, config)}: {exc}")
-                    failed.append(
-                        (folder_name, src.name, f"could not read image: {exc}")
-                    )
-
-        if len(allowed) == 1:
-            colors = [allowed[0][0]] * len(entries)
-        else:
-            colors = assign_colors([entry[1] for entry in entries], allowed, config)
-
-        for (src, rgb, detected, hexcode), assigned in zip(entries, colors):
-            done += 1
-            color = assigned or detected
-            ref_by_name = {name: ref for name, ref in allowed}
-            distance = (
-                color_distance(rgb, ref_by_name[color], config)
-                if rgb is not None and color in ref_by_name
-                else None
-            )
-            uncertain = distance is not None and distance > assignment_penalty
-            if rgb is not None:
-                logger.info(
-                    f"    color: rgb{tuple(int(round(c)) for c in rgb)} "
-                    f"detected {detected} -> {color}"
-                    + (f"  [check: distance {distance:.1f}]" if uncertain else "")
+        items = []
+        for src in files:
+            parsed = parse_filename(src.stem, color_patterns)
+            if parsed.problem:
+                done += 1
+                logger.warning(
+                    f"[{done}/{total}] skipped ({parsed.problem}): "
+                    f"{source_key(src, config)}"
                 )
+                failed.append((folder_name, src.name, parsed.problem))
+                continue
+            items.append(
+                {
+                    "src": src,
+                    "parsed": parsed,
+                    "rgb": None,
+                    "detected": "",
+                    "hexcode": "",
+                    "assigned": None,
+                    "error": "",
+                }
+            )
 
-            featured = is_featured(src, featured_keywords)
-            seq = 1
-            if featured:
-                out = f"{folder_name}-{color}-{featured_suffix}"
-                while _name_taken(out, folder_name, existing_stems, config):
-                    out = f"{folder_name}-{color}-{featured_suffix}-{seq}"
-                    seq += 1
-            else:
-                out = f"{folder_name}-{color}-{seq:02d}"
-                while _name_taken(out, folder_name, existing_stems, config):
-                    seq += 1
-                    out = f"{folder_name}-{color}-{seq:02d}"
+        # Images without a Persian color in the filename use the existing
+        # automatic detection / assignment method (unchanged).
+        auto_items = [item for item in items if not item["parsed"].color_english]
+        if allowed and len(allowed) == 1:
+            for item in auto_items:
+                item["assigned"] = allowed[0][0]
+        elif auto_items:
+            analyzed = []
+            for item in auto_items:
+                try:
+                    img, alpha = load_for_color(item["src"], config)
+                    rgb = object_rgb(img, alpha, config)
+                    item["rgb"] = rgb
+                    item["detected"] = detect_color(img, alpha, config)
+                    item["hexcode"] = rgb_hex(rgb)
+                    analyzed.append(item)
+                except Exception as exc:  # unreadable/corrupt image: report and go on
+                    item["error"] = f"could not read image: {exc}"
+            colors = assign_colors([item["rgb"] for item in analyzed], allowed, config)
+            for item, assigned in zip(analyzed, colors):
+                item["assigned"] = assigned
 
-            dest = output_root / folder_name / f"{out}{src.suffix.lower()}"
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dest)  # no conversion: same file, new name
-
+        for item in items:
+            src = item["src"]
+            done += 1
             key = source_key(src, config)
+            if item["error"]:
+                logger.error(f"[{done}/{total}] ERROR {key}: {item['error']}")
+                failed.append((folder_name, src.name, item["error"]))
+                continue
+
+            parsed = item["parsed"]
+            detected = item["detected"]
+            hexcode = item["hexcode"]
+            if parsed.color_english:
+                color_name = parsed.color_english
+                internal = canonical_color(slug(color_name), config)
+                token = color_filename_token(color_name)
+                origin = "filename"
+                matched = internal in allowed_names
+                distance = None
+                uncertain = False
+                logger.info(
+                    f"    color: {parsed.color_persian} -> {color_name} (from filename)"
+                )
+            elif len(allowed) == 1:
+                color_name = allowed[0][0]
+                internal = color_name
+                token = auto_tokens.get(color_name, color_name.replace("-", "_"))
+                origin = "product list"
+                matched = True
+                distance = None
+                uncertain = False
+            else:
+                assigned = item["assigned"]
+                color_name = assigned or detected
+                internal = color_name
+                token = auto_tokens.get(color_name, color_name.replace("-", "_"))
+                origin = "auto detected"
+                matched = color_name in allowed_names
+                ref_by_name = {name: ref for name, ref in allowed}
+                rgb = item["rgb"]
+                distance = (
+                    color_distance(rgb, ref_by_name[color_name], config)
+                    if rgb is not None and color_name in ref_by_name
+                    else None
+                )
+                uncertain = distance is not None and distance > assignment_penalty
+                if rgb is not None:
+                    logger.info(
+                        f"    color: rgb{tuple(int(round(c)) for c in rgb)} "
+                        f"detected {detected} -> {color_name}"
+                        + (f"  [check: distance {distance:.1f}]" if uncertain else "")
+                    )
+
+            view = parsed.view
+            base = build_standard_stem(folder_name, token, view)
+            stem = base
+            seq = 2
+            while _name_taken(stem, folder_name, existing_stems, config):
+                stem = build_standard_stem(folder_name, token, view, seq)
+                seq += 1
+            dest = output_root / folder_name / f"{stem}.webp"
+            try:
+                _convert_to_webp(src, dest, config)
+            except Exception as exc:
+                message = f"could not convert image: {exc}"
+                logger.error(f"[{done}/{total}] ERROR {key}: {message}")
+                failed.append((folder_name, src.name, message))
+                continue
+
             manifest[key] = {
                 "output": dest.relative_to(output_root).as_posix(),
                 "code": folder_name,
-                "color": color,
+                "color": color_name,
                 "detected": detected,
                 "hex": hexcode,
-                "featured": featured,
-                "matched": color in {name for name, _ in allowed},
+                "featured": view == "Main",
+                "view": view,
+                "color_source": origin,
+                "matched": matched,
                 "distance": None if distance is None else round(distance, 2),
                 "uncertain": uncertain,
                 "allowed": ", ".join(name for name, _ in allowed),
             }
-            existing_stems.add(dest.stem)
+            existing_stems.add(stem)
             save_manifest(manifest, config)  # save progress after every image
             logger.info(
                 f"[{done}/{total} {done / total * 100:.0f}%] {key} -> "

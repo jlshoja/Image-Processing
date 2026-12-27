@@ -1,5 +1,43 @@
 # Changelog
 
+## 3.0.0 — 2026-12-27 — Merge process + finalize and Persian filename standard
+
+### Summary
+
+Merged the old `process` (naming) and `finalize` (WebP conversion) stages into
+one `process` stage that writes final standardized WebP files directly to
+`data/output/site-ready/`. Added Persian filename label parsing (colors and
+image views) with standardized English filenames.
+
+### Added
+
+- `image_processor/naming.py`: Persian color lookup from `color_mapping.xlsx`
+  (spacing/ZWNJ variations accepted automatically, other variations reported),
+  view-label recognition (`Front`, `Side`, `Back`, `Top`, `Top_01`, `Top_02`,
+  `Main`, `Gallery_01`), `Nescafe` / `Dark_Nescafe` filename overrides,
+  standardized stem builder `ProductCode_Color[_View][_NN]`.
+- `database.load_color_entries` returning original (Persian, English) pairs
+  without slugifying; the `Color code` column is not used in filenames.
+- `converter.validate_webp` (format check + full decode) applied to every
+  processed output before atomic rename.
+- Duplicate label handling with `_02`, `_03`, … suffixes.
+- Tests for naming/parsing rules, merged workflow, Nescafe overrides,
+  duplicate suffixes, unrecognized labels and WebP validation (87 tests).
+
+### Changed
+
+- `process` now converts to WebP under 100 KB (shared compression engine,
+  max side 1600 px, quality 88→30 + blur fallback) directly into
+  `data/output/site-ready/<code>/`. The old `processed/` intermediate folder
+  and `finalize` command/menu entry were removed.
+- `settings.json`: removed `paths.output_dir`; `paths.manifest` moved to
+  `data/reports/manifest.json`; corrected fallback `database.color_column` to 15.
+- Filename color priority: Persian color in filename → mapping English name;
+  otherwise the existing automatic color detection method is used unchanged.
+- `run.bat`, README, ARCHITECTURE, WORKFLOW, HANDOFF updated for the two-stage
+  workflow.
+- Package version bumped to 3.0.0.
+
 ## 2.1.0 — 2026-12-24 — Align workflow with real AI-editing pipeline
 
 ### Summary
