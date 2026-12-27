@@ -3,24 +3,23 @@
 ## Overview
 
 ```
-Original photos                  External AI                    AI-edited photos
+Original photos                  External AI                  AI-edited photos
 data/input/originals/  ──►  [convert]  ──►  data/output/ai-upload/  ──►  AI edit tool
                                                                                │
                                                                                ▼
                                                                      data/input/ai-edited/<code>/
                                                                                │
                                                                                ▼
-                                                                    [process] (color + rename)
+                                                            [process] (Persian labels + color
+                                                             matching + WebP < 100 KB)
                                                                                │
                                                                                ▼
-                                                                   data/output/processed/<code>/
-                                                                               │
-                                                                               ▼
-                                                                    [finalize] (WebP < 100 KB)
-                                                                               │
-                                                                               ▼
-                                                                   data/output/site-ready/<code>/
+                                                                  data/output/site-ready/<code>/
 ```
+
+`process` is a single merged stage (v3.0.0): it writes final, validated WebP
+files directly to `site-ready/`. There is no separate `processed/` intermediate
+folder or `finalize` command anymore.
 
 ## Directory structure
 
@@ -31,11 +30,10 @@ data/
     ai-edited/                  # AI-edited photos grouped by product code folder
   output/
     ai-upload/                  # stage 1: WebP under 100 KB for AI upload
-    processed/                  # stage 2: renamed + color-matched images
-      manifest.json             # resume / idempotency manifest
-    site-ready/                 # stage 3: WebP under 100 KB for website upload
+    site-ready/                 # stage 2: final standardized WebP under 100 KB
   reports/
     color-report.xlsx           # Excel color report (detected, missing)
+    manifest.json               # resume / idempotency manifest
 ```
 
 Directories are resolved from `settings.json` → `paths` (with optional
@@ -69,20 +67,20 @@ Upload the compressed files from `data/output/ai-upload/` to your AI editing
 tool. Put the edited results in:
 
 ```
-data/input/ai-edited/<product-code>/<any-name>.<ext>
+data/input/ai-edited/<product-code>/<filename with Persian labels>.<ext>
 ```
 
 The folder name must match the product code in the product database. Images
 placed directly in `ai-edited/` (not inside a product-code folder) are skipped
 with a log message.
 
-## Stage 2: process — color match and rename AI-edited images
+## Stage 2: process — labels, color matching and final WebP
 
 **Input:** `data/input/ai-edited/<product-code>/` images.
 
 **Outputs:**
-- `data/output/processed/<product-code>/<name>.<ext>` (copied unchanged)
-- `data/output/processed/manifest.json`
+- `data/output/site-ready/<product-code>/<ProductCode>_<Color>[_<View>][_NN].webp`
+- `data/reports/manifest.json`
 - `data/reports/color-report.xlsx`
 
 Stages:
@@ -93,51 +91,58 @@ Stages:
 2. **Resume check** – load `manifest.json`; entries whose output files no
    longer exist are removed and regenerated. Already-manifested images are
    skipped; new images are pending.
-3. **Database lookup** – normalize folder code and read allowed colors from the
-   product database. Color text is split on `| , ، ; ؛ newline`, trailing counts
-   (`آبی ۱`) are removed, Persian names map to English via `color_mapping.xlsx`,
-   then canonicalized (synonyms + modifiers, e.g. `navy-blue` → `navy`).
-4. **Color detection / assignment**
-   - Single allowed color: used directly, no image analysis.
-   - Multi-color product: downscale image (max side 400), compute object mask
-     from alpha or background border median, measure dominant object color,
-     greedily cluster similar photos, match clusters to distinct allowed colors
-     with minimum-cost Hungarian assignment using Lab/HSV distance and a dummy
-     penalty. Logs show detected/used color, hex, distance and uncertain
-     matches.
-   - Products without a database row or allowed colors fall back to detected
-     color.
-5. **Naming and copying**
-   - Featured photos (filename token contains `main`, `featured`, `hero`,
-     `primary`) → `<code>-<color>-main<.ext>` then `-1`, `-2`, ...
-   - Other photos → `<code>-<color>-01<.ext>`, `-02`, ... next free sequence.
-   - Existing stems and files on disk are checked to avoid collisions.
-   - Source file copied byte-for-byte with `shutil.copy2` (no recompression).
+3. **Filename label parsing** – each source filename stem is checked against:
+   - **Persian color names** from `color_mapping.xlsx` (Persian → English
+     columns). Matching treats spaces/ZWNJ/half-spaces as equivalent
+     automatically; every other spelling difference is not normalized and is
+     reported as `unrecognized Persian label` (the file is skipped). Longest
+     color name wins. The mapping's `Color code` column is not used.
+   - **Image view labels** (Persian/English digits equivalent, optional space
+     before numbers):
+     - `نمای جلو`, `جلو` → `Front`
+     - `نمای بغل`, `بغل`, `نمای جانبی`, `جانبی` → `Side`
+     - `نمای پشت`, `پشت` → `Back`
+     - `نمای بالا`, `بالا` → `Top`
+     - `نمای بالا ۱`, `بالا ۱`, `نمای بالا۱`, `بالا۱` → `Top_01`
+     - `نمای بالا ۲`, `بالا ۲`, `نمای بالا۲`, `بالا۲` → `Top_02`
+     - `شاخص ۱`, `شاخص 1` → `Main`
+     - `شاخص ۲`, `شاخص 2` → `Gallery_01`
+     - No label → no view identifier in the filename.
+   - Any unlisted Persian label (or ambiguous multiple labels) is logged and
+     added to the `missing` sheet; the file is skipped and the user is asked.
+4. **Color identification** (priority):
+   - **Persian color in filename** → lookup in `color_mapping.xlsx`; mapping's
+     English name is used for the filename (with `Nescafe` for
+     `Café au Lait (Nescafé)` and `Dark_Nescafe` for
+     `Dark Café au Lait (Nescafé)`; spaces in other names become `_`).
+   - **No Persian color in filename** → existing automatic method:
+     - Single allowed color in product DB → used directly, no analysis.
+     - Multi-color product → downscale (max side 400), object mask from alpha
+       or background border median, dominant object color (mode of quantised
+       RGB pixels), HSV rule-based detection, greedy image clustering and
+       Hungarian assignment of clusters to distinct allowed colors (Lab/HSV
+       distance, dummy penalty). Unknown product / empty list → detected color.
+   - Color names are canonicalized internally via `settings.json`
+     `color_families`, but filename output uses the mapping English token.
+5. **Naming and conversion**
+   - Standard stem: `ProductCode_Color_View` (with view) or `ProductCode_Color`
+     (without view); repeated label combinations get `_02`, `_03`, …
+   - Each image is converted to a real WebP under 100 KB using the shared
+     compression engine (max side 1600 px, quality 88→30, blur fallback).
+   - Written to `<name>.part.webp`, validated (format check + full decode), then
+     atomically renamed to `<name>.webp`.
+   - Source AI-edited files are never modified.
    - Manifest saved atomically after every image.
 6. **Report** – `color-report.xlsx` rewritten with `detected` and `missing`
    sheets; if open in Excel, run finishes with a warning.
-
-## Stage 3: finalize — prepare website images
-
-**Input:** all images in `data/output/processed/**` (the manifest and other
-non-image files are ignored).
-
-**Output:** `data/output/site-ready/<product-code>/<same stem>.webp`.
-
-- Uses the same WebP compression engine as `convert` (under 100 KB, max side
-  1600 px, quality 88→30, blur fallback).
-- Output is always `.webp`; product-code folders and color-based file names are
-  preserved.
-- Processed intermediate images and originals are not modified.
-- Existing site-ready files are skipped (resume-safe).
 
 ## File management rules
 
 - Original/input images are never deleted or overwritten.
 - Outputs are written only under configured output/report directories; outputs
   inside inputs are refused.
-- Duplicate filenames are resolved deterministically (suffix for conversion,
-  incrementing sequence for process).
+- Duplicate filenames are resolved deterministically (`_02`, `_03`, ... for
+  standard names; suffix for conversion collisions).
 - Manifest and conversion temp files use atomic replacement.
 - Re-running `process` is idempotent; deleting an output regenerates it.
 
@@ -150,8 +155,9 @@ From the old pre-refactoring layout (verified with counts and SHA-256 hashes):
 | `Product images raw/` | `data/input/originals/` |
 | `Product images photoroom/` (later `data/input/photoroom/`) | `data/input/ai-edited/` |
 | `converted/` (later `data/output/converted/`) | `data/output/ai-upload/` |
-| `final image renamed/` | `data/output/processed/` |
+| `final image renamed/` (later `data/output/processed/`) | `data/output/site-ready/` |
 | `color.xlsx` | `data/reports/color-report.xlsx` |
 
-Manifest entries store paths relative to the AI-edited root, so the existing
-manifest stayed valid after moving the folder.
+`data/output/processed/` is obsolete since v3.0.0 (merged into `site-ready/`).
+Manifest entries store paths relative to the AI-edited root, so manifest stays
+valid after moving folders.

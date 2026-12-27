@@ -114,10 +114,6 @@ class Config:
         return self.path("ai_edited_dir")
 
     @property
-    def output_dir(self) -> Path:
-        return self.path("output_dir")
-
-    @property
     def final_dir(self) -> Path:
         return self.path("final_dir")
 

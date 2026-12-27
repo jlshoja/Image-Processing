@@ -2,17 +2,19 @@
 
 A Python tool for the Luxbaz product-image workflow.
 
-It automates three stages around an external AI editing step:
+It automates two stages around an external AI editing step:
 
 1. **convert** – compresses original product photos to WebP under 100 KB so
    they are easy to upload to an AI image editor.
 2. **process** – reads AI-edited photos from `data/input/ai-edited/<product-code>/`,
-   matches each product's allowed colors from the Excel product database and
-   color mapping, detects/assigns colors, and copies the images with names such
-   as `FA-1959-navy-01.webp` or `FA-1959-cream-main.webp` into
-   `data/output/processed/<product-code>/`.
-3. **finalize** – converts the processed images to WebP under 100 KB in
-   `data/output/site-ready/<product-code>/` ready for upload to the website.
+   recognizes Persian filename labels (color + image view), matches each
+   product's allowed colors from the Excel product database and color mapping,
+   falls back to automatic color detection when no Persian color is in the
+   filename, and writes the final WebP files under 100 KB directly to
+   `data/output/site-ready/<product-code>/`.
+
+The old separate `finalize` stage and `data/output/processed/` intermediate
+folder were removed (v3.0.0): `process` now names and converts in one pass.
 
 ## Requirements
 
@@ -37,10 +39,10 @@ data/
     ai-edited/      # AI-edited product photos grouped by product code folder
   output/
     ai-upload/      # stage 1: WebP under 100 KB for uploading to the AI tool
-    processed/      # stage 2: color-matched and renamed images + manifest.json
-    site-ready/     # stage 3: WebP under 100 KB final website images
+    site-ready/     # stage 2: final standardized WebP under 100 KB
   reports/
     color-report.xlsx
+    manifest.json
 ```
 
 All directories are configurable in `settings.json` and are created
@@ -75,16 +77,15 @@ the application refuses to write outputs inside an input folder.
 Run `run.bat` and choose:
 
 1. Prepare photos for AI (originals → ai-upload, WebP < 100 KB)
-2. Process AI-edited photos (ai-edited → processed, rename + product color)
-3. Prepare final website photos (processed → site-ready, WebP < 100 KB)
-4. Exit
+2. Process AI-edited photos (ai-edited → site-ready, Persian labels + color +
+   final WebP)
+3. Exit
 
 ### Command line
 
 ```bash
 python -m image_processor convert
 python -m image_processor process
-python -m image_processor finalize
 ```
 
 The backward-compatible entry point also works:
@@ -92,7 +93,6 @@ The backward-compatible entry point also works:
 ```bash
 python process_images.py convert
 python process_images.py process
-python process_images.py finalize
 python process_images.py              # show usage and folders
 ```
 
@@ -114,25 +114,33 @@ Upload the files from `data/output/ai-upload/` to your AI editing tool. Save the
 edited results into `data/input/ai-edited/<product-code>/` (the folder name
 must match the product code in the product database).
 
-### Stage 2 — process (name and color-match AI-edited images)
+### Stage 2 — process (label recognition, color matching, final WebP)
 
 - Reads images from `data/input/ai-edited/<product-code>/`.
-- Looks up allowed colors from the product database + `color_mapping.xlsx`.
-- Single-color products use that color directly; multi-color products have
-  their colors detected, photos clustered, and distinct colors assigned.
-- Copies each image unchanged to `data/output/processed/<product-code>/` with
-  names `<code>-<color>-01.ext` or `<code>-<color>-main.ext` for featured
-  images (`main`, `featured`, `hero`, `primary` in the source filename).
-- Saves progress per image in `manifest.json`; reruns skip already processed
-  images and regenerate deleted outputs.
+- **Persian filename labels** are parsed (spacing / ZWNJ variations are
+  accepted automatically):
+  - Color: longest exact Persian color name from `color_mapping.xlsx`
+    (except spacing); the English display name is used in the filename.
+    Special filename names: `Café au Lait (Nescafé)` → `Nescafe`,
+    `Dark Café au Lait (Nescafé)` → `Dark_Nescafe`. The mapping's
+    `Color code` column is not used in filenames. Unlisted Persian spellings
+    are reported and the file is skipped (it is never silently corrected).
+  - View: `جلو`/`نمای جلو` → `Front`; `بغل`/`نمای بغل`/`جانبی`/`نمای جانبی` →
+    `Side`; `پشت`/`نمای پشت` → `Back`; `بالا`/`نمای بالا` → `Top`;
+    `بالا ۱`/`نمای بالا ۱` (and English digit) → `Top_01`; `بالا ۲`/`نمای بالا ۲`
+    → `Top_02`; `شاخص ۱` → `Main`; `شاخص ۲` → `Gallery_01`.
+    If no view label exists, no view identifier is added.
+- **Color priority:** Persian color in filename → mapping English name; else
+  the existing automatic color detection / clustering / assignment method
+  against the product database's allowed colors.
+- **Naming:** `ProductCode_Color_ImageType.webp` or `ProductCode_Color.webp`;
+  repeated labels get `_02`, `_03`, … suffixes.
+- **Output:** actual WebP files under 100 KB (same compression engine as
+  `convert`, max side 1600 px, quality 88→30 + blur fallback), validated after
+  writing, saved directly to `data/output/site-ready/<product-code>/`.
+- Saves progress per image in `data/reports/manifest.json`; reruns skip
+  already processed images and regenerate deleted outputs.
 - Writes `data/reports/color-report.xlsx` (`detected` and `missing` sheets).
-
-### Stage 3 — finalize (prepare for website)
-
-- Reads all processed images from `data/output/processed/`.
-- Converts them to WebP under 100 KB in `data/output/site-ready/`, keeping
-  product-code folders and color-based file names.
-- Processed intermediate files and original images are never modified.
 
 ## Tests
 
@@ -145,4 +153,4 @@ python -m pytest
 - `HANDOFF.md` – current project state and how to continue in a new chat
 - `ARCHITECTURE.md` – module structure and design decisions
 - `WORKFLOW.md` – complete input/output workflow and file rules
-- `CHANGELOG.md` – changes made in the refactoring
+- `CHANGELOG.md` – changes made over time

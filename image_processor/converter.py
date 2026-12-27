@@ -113,15 +113,20 @@ def _find_images(root: Path, config: Config, excluded_names: set[str]) -> list[P
     ]
 
 
+def validate_webp(path: Path) -> None:
+    """Raise an error if ``path`` is not a readable WebP image."""
+    with Image.open(path) as img:
+        if img.format != "WEBP":
+            raise ValueError(f"not a WebP file (format: {img.format})")
+        img.verify()
+    with Image.open(path) as img:
+        img.load()  # full decode check
+
+
 def find_sources(config: Config) -> list[Path]:
     """Original photos to compress for uploading to the AI editor."""
-    excluded = {config.converted_dir.name, config.output_dir.name, config.final_dir.name}
+    excluded = {config.converted_dir.name, config.final_dir.name}
     return _find_images(config.source_dir, config, excluded)
-
-
-def find_processed_sources(config: Config) -> list[Path]:
-    """Color-named processed images to convert into final site-ready WebP files."""
-    return _find_images(config.output_dir, config, set())
 
 
 def _convert_tree(
@@ -173,11 +178,3 @@ def convert(sources: list[Path], config: Config) -> list[Path]:
     """Stage 1: convert original photos to WebP under 100 KB for AI upload."""
     ensure_separate_output(config.source_dir, config.converted_dir, "source originals", "converted output")
     return _convert_tree(sources, config.source_dir, config.converted_dir, config, "convert")
-
-
-def finalize(config: Config, sources: list[Path] | None = None) -> list[Path]:
-    """Stage 3: convert processed images to final WebP under 100 KB for the site."""
-    ensure_separate_output(config.output_dir, config.final_dir, "processed images", "site-ready output")
-    if sources is None:
-        sources = find_processed_sources(config)
-    return _convert_tree(sources, config.output_dir, config.final_dir, config, "finalize")

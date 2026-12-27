@@ -7,8 +7,12 @@ point (`process_images.py` and `python -m image_processor`). It implements the
 Luxbaz product-image workflow around an external AI editing step:
 
 - **convert** – compress original photos to WebP under 100 KB for AI upload
-- **process** – color detection/matching and naming of AI-edited photos
-- **finalize** – convert processed photos to WebP under 100 KB for the website
+- **process** – recognize Persian filename labels, color detection/matching and
+  final WebP conversion (under 100 KB) in one merged stage for the website
+
+Since v3.0.0 `process` writes directly to `data/output/site-ready/`; the
+separate `finalize` stage and `data/output/processed/` intermediate folder were
+removed.
 
 There is no GUI framework: user interaction happens through `run.bat` (menu) and
 the command-line interface. The application never calls Photoroom or any AI
@@ -21,18 +25,19 @@ service; it processes files placed in the configured folders.
 | `process_images.py` | Backward-compatible launcher; delegates to `image_processor.cli.main`. |
 | `image_processor/__main__.py` | Enables `python -m image_processor`. |
 | `image_processor/__init__.py` | Registers HEIF/HEIC support (`pillow-heif`) and package version. |
-| `image_processor/cli.py` | Parses `convert` / `process` / `finalize`, loads `Config`, configures logging, prints usage and runs the chosen workflow. |
+| `image_processor/cli.py` | Parses `convert` / `process`, loads `Config`, configures logging, prints usage and runs the chosen workflow. |
 | `image_processor/config.py` | Loads `settings.json` + merges `settings.local.json`, validates required sections, resolves all paths, provides immutable `Config` and output-safety check. |
 | `image_processor/logging_setup.py` | Configures console logging (UTF-8 safe for Persian/Arabic names on Windows). |
-| `image_processor/text.py` | Persian/Arabic normalization, digit normalization, product code normalization, slug generation, trailing count removal, featured-name detection. |
+| `image_processor/text.py` | Persian/Arabic normalization, digit normalization, product code normalization, slug generation, trailing count removal, featured-name detection (used by product-DB color resolution). |
+| `image_processor/naming.py` | Persian filename label parsing: spacing-tolerant color lookup via `color_mapping.xlsx`, view-label table (Front/Side/Back/Top/Main/Gallery_01), Nescafe filename overrides, standardized `ProductCode_Color_View` stem builder, strict reporting of unlisted Persian labels. |
 | `image_processor/color_math.py` | RGB/hex conversion, HSV conversion, Lab conversion, `color_distance` and `identity_distance` using settings weights. |
 | `image_processor/color_detection.py` | Downscaled image loading for color analysis, background estimation, object pixel masking, dominant object color, HSV rule-based color naming. |
 | `image_processor/color_naming.py` | Color reference/modifier resolution, canonical color names, color clustering, Hungarian assignment, per-product color assignment. |
-| `image_processor/database.py` | Locating input workbooks, reading the product database and color-mapping Excel files, resolving Persian color names to English names. |
+| `image_processor/database.py` | Locating input workbooks, reading the product database and color-mapping Excel files, resolving Persian color names to English names; `load_color_entries` returns original mapping (Persian, English) pairs for filename lookup. |
 | `image_processor/manifest.py` | Load/save `manifest.json` atomically, source keys relative to the AI-edited folder, manifest record listing. |
 | `image_processor/report.py` | Writes the Excel color report (`detected` and `missing` sheets). |
-| `image_processor/converter.py` | WebP conversion engine shared by `convert` (originals → ai-upload) and `finalize` (processed → site-ready): quality search/blur fallback, collision-safe naming, temp-file atomic writes. |
-| `image_processor/processor.py` | Process workflow: AI-edited source discovery, manifest resume, color detection/assignment, product naming, copying files unchanged, report generation. |
+| `image_processor/converter.py` | Shared WebP conversion engine: quality search/blur fallback, collision-safe naming, temp-file atomic writes, `validate_webp`. Used by `convert` and by `process` for final site-ready output. |
+| `image_processor/processor.py` | Merged process workflow: AI-edited source discovery, manifest resume, Persian filename parsing, filename-color priority, automatic color detection/assignment fallback, standardized naming with duplicate suffixes, WebP conversion + validation into `site-ready/`, report generation. |
 
 ## Component relationships
 
@@ -43,11 +48,13 @@ run.bat / CLI
    cli.py ──► config.py (Config)
      │
      ├──► converter.py ──► config.py
-     │      (convert, finalize)
+     │      (convert, validate_webp)
      │
-     └──► processor.py ──► database.py ──► color_naming.py ──► color_math.py
-                │                                ▲
-                ├──► color_detection.py ─────────┘
+     └──► processor.py ──► naming.py
+                │
+                ├──► database.py ──► color_naming.py ──► color_math.py
+                ├──► color_detection.py ────────────────┘
+                ├──► converter.py
                 ├──► manifest.py
                 ├──► report.py
                 └──► text.py
@@ -63,10 +70,9 @@ an explicit `Config` object rather than module-level globals.
   - `paths.source_dir` → `data/input/originals`
   - `paths.converted_dir` → `data/output/ai-upload`
   - `paths.ai_edited_dir` → `data/input/ai-edited`
-  - `paths.output_dir` → `data/output/processed`
   - `paths.final_dir` → `data/output/site-ready`
   - `paths.color_report` → `data/reports/color-report.xlsx`
-  - `paths.manifest` → `data/output/processed/manifest.json`
+  - `paths.manifest` → `data/reports/manifest.json`
 - `settings.local.json` (next to the settings file, gitignored) is deep-merged
   on top, typically overriding `paths.product_db` and `paths.color_map`.
 - `IMAGE_SETTINGS` optionally selects another settings file.
@@ -75,32 +81,36 @@ an explicit `Config` object rather than module-level globals.
   `color_families`, `color_space`); `color_detection` and `color_matching`
   sections have built-in defaults.
 - `Config` is frozen and exposes resolved paths (`source_dir`, `converted_dir`,
-  `ai_edited_dir`, `output_dir`, `final_dir`, `color_report_path`,
-  `manifest_path`, `product_db_path`, `color_map_path`). No module hardcodes
-  directory names.
+  `ai_edited_dir`, `final_dir`, `color_report_path`, `manifest_path`,
+  `product_db_path`, `color_map_path`). No module hardcodes directory names.
 - `ensure_separate_output` refuses to run a workflow when its output directory
-  is its input directory or lies inside it, protecting original and
-  intermediate images.
+  is its input directory or lies inside it, protecting original images.
 
 ## Design decisions
 
-- **Incremental package extraction instead of a rewrite.** All existing
-  processing algorithms, thresholds, naming rules, report format and manifest
-  format were preserved; only organization, configuration handling, logging,
-  error paths, workflow stages and documentation changed.
-- **Shared conversion engine.** `convert` and `finalize` both use the same
-  tested WebP compression pipeline with different configured source/target
-  directories.
+- **Incremental package extraction instead of a rewrite.** Existing color
+  detection/matching algorithms and thresholds were preserved; the automatic
+  method is still the fallback when no Persian color is present in a filename.
+- **Merged final stage (v3.0.0).** `process` parses Persian labels, assigns
+  colors and writes validated WebP under 100 KB directly to `site-ready/`.
+  Original AI-edited files remain untouched, so outputs can always be
+  regenerated; the separate `processed/` intermediate copy and `finalize` stage
+  were removed.
+- **Shared conversion engine.** `convert` and `process` both use the same
+  tested WebP compression pipeline; `process` additionally validates each
+  written WebP before atomically moving it into place.
 - **Explicit configuration injection.** Functions receive `Config` instead of
   importing mutable module globals, making tests isolated and configuration
   changes traceable.
 - **No unnecessary dependencies.** Only `numpy`, `openpyxl`, `Pillow` and
   `pillow-heif` are required; no new runtime dependencies were added.
-- **Single-purpose modules.** Color math, color detection and color naming are
-  separate because they have distinct inputs and can be tested independently.
+- **Single-purpose modules.** Filename label parsing (`naming.py`), color
+  detection, color naming and conversion are separate and independently
+  testable.
 - **Backward-compatible entry points.** `python process_images.py ...` and
   `run.bat` continue to work; `python -m image_processor ...` is the preferred
   form.
-- **Testability.** Unit tests cover text normalization, color matching,
-  compression, database parsing, the process workflow, finalize conversion and
-  path safety; tests use a temporary `Config` instead of mutating globals.
+- **Testability.** Unit tests cover text normalization, filename labels,
+  color matching, compression, database parsing, the merged process workflow,
+  WebP validation and path safety; tests use a temporary `Config` instead of
+  mutating globals.

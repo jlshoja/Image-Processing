@@ -3,10 +3,9 @@
     "source_dir": "data/input/originals",
     "converted_dir": "data/output/ai-upload",
     "ai_edited_dir": "data/input/ai-edited",
-    "output_dir": "data/output/processed",
     "final_dir": "data/output/site-ready",
     "color_report": "data/reports/color-report.xlsx",
-    "manifest": "data/output/processed/manifest.json",
+    "manifest": "data/reports/manifest.json",
     "product_db": "Product Database .xlsx",
     "color_map": "color_mapping.xlsx"
   },
@@ -56,7 +55,7 @@
     "code_header": "کد محصول",
     "color_header": "رنگ",
     "code_column": 2,
-    "color_column": 16
+    "color_column": 15
   },
   "color_map": {
     "sheet": null,

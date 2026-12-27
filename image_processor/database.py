@@ -111,6 +111,46 @@ def load_color_map(config: Config) -> dict[str, str]:
         wb.close()
 
 
+def load_color_entries(config: Config) -> list[tuple[str, str]]:
+    """Original (Persian, English) mapping pairs for filename label lookup.
+
+    Unlike :func:`load_color_map`, this keeps the mapping's displayed English
+    names untouched (no slugification) and performs no spelling normalization.
+    The ``Color code`` column is intentionally not used for filenames.
+    """
+    color_map_path = config.color_map_path
+    cfg = config.color_map
+    if not color_map_path.exists():
+        logger.warning(f"warning: color mapping file not found: {color_map_path}")
+        return []
+    wb = openpyxl.load_workbook(color_map_path, read_only=True, data_only=True)
+    try:
+        ws = _sheet(wb, cfg)
+        header_row = cfg["header_row"]
+        header = list(
+            ws.iter_rows(min_row=header_row, max_row=header_row, values_only=True)
+        )
+        persian_col = _column_index(
+            header[0] if header else (),
+            cfg.get("persian_header"),
+            cfg["persian_column"],
+        )
+        english_col = _column_index(
+            header[0] if header else (),
+            cfg.get("english_header"),
+            cfg["english_column"],
+        )
+        entries: list[tuple[str, str]] = []
+        for row in ws.iter_rows(min_row=header_row + 1, values_only=True):
+            persian = row[persian_col] if len(row) > persian_col else None
+            english = row[english_col] if len(row) > english_col else None
+            if persian not in (None, "") and english not in (None, ""):
+                entries.append((str(persian).strip(), str(english).strip()))
+        return entries
+    finally:
+        wb.close()
+
+
 def resolve_color(raw, color_map: dict[str, str]) -> str | None:
     text = norm_text(raw)
     if not text:

@@ -2,7 +2,7 @@ from pathlib import Path
 
 import openpyxl
 
-from image_processor.database import load_database, locate_file
+from image_processor.database import load_color_entries, load_database, locate_file
 
 
 def test_locate_file_tolerates_small_name_differences(tmp_path):
@@ -14,6 +14,21 @@ def test_locate_file_tolerates_small_name_differences(tmp_path):
     other.write_bytes(b"")
     found, candidates = locate_file(tmp_path / "Product Database .xlsx")
     assert found is None and len(candidates) == 2  # ambiguous: list them, don't guess
+
+
+def test_load_color_entries_keeps_original_english_names(tmp_path, config):
+    cmap = tmp_path / "map.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Persian", "English", "Color code"])
+    ws.append(["نسکافه ای", "Café au Lait (Nescafé)", "#A67B5B"])
+    ws.append(["سورمه ای", "Navy Blue", "#000080"])
+    wb.save(cmap)
+    cfg = config.with_paths(color_map=str(cmap))
+    assert load_color_entries(cfg) == [
+        ("نسکافه ای", "Café au Lait (Nescafé)"),
+        ("سورمه ای", "Navy Blue"),
+    ]
 
 
 def test_colors_without_reference_are_reported(tmp_path, config):
