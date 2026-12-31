@@ -29,7 +29,7 @@ from pathlib import Path
 from .color_detection import detect_color, load_for_color, object_rgb
 from .color_math import color_distance, rgb_hex
 from .color_naming import assign_colors, canonical_color
-from .config import Config, ensure_separate_output
+from .config import LEGACY_COLOR_SECTIONS, Config, ensure_separate_output
 from .converter import convert_file, validate_webp
 from .database import load_color_entries, load_database, require_inputs
 from .image_policy import count_verdict, effective_layout
@@ -398,6 +398,16 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
         raise SystemExit(
             f"image_policy.mode={policy_mode!r} needs a matching profile "
             "(--profile <profile_id>); nothing was processed"
+        )
+    missing_sections = [
+        section for section in LEGACY_COLOR_SECTIONS
+        if not config.settings.get(section)
+    ]
+    if missing_sections:
+        raise SystemExit(
+            "luxbaz_handbag workflow needs the legacy color settings "
+            f"section(s) {', '.join(missing_sections)} in settings.json; "
+            "nothing was processed"
         )
     config = require_inputs(config)
     ensure_separate_output(

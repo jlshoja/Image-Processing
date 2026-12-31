@@ -199,3 +199,27 @@ commit.
   `tests/test_stage_c_c5.py`, `pathlib` paths for Windows). Owner re-runs
   `python -m pytest -q` on the PC, then commits/pushes with the baseline
   tag (exact commands in the C5 report).
+
+---
+
+# Stage C / C8 — End-to-end dry scenarios (2026-12-31)
+
+- Backup before any edit (code, tests, docs, profiles, `settings.json`;
+  no `.env`, secrets, `.git`, caches, `settings.local.json` or `data/`):
+  `StageC_Backups\image-processing-c5-verified-before-c8-end-to-end-20261231`.
+- Dry synthetic scenarios: mobile accessories (simple + model-bound
+  variable product) and shoes (colour-bound photos for a colour+size
+  product), plus the `luxbaz_handbag` regression freeze. No live site
+  contact; no other project and no `Common Data` touched from here.
+- Leaks fixed in this project: `example_shoes` binding aligned to
+  colour-only (revision 2, same selector as Import Builder); generic
+  profiles no longer need the Luxbaz colour sections in
+  `settings.json` (Luxbaz workflow checks them explicitly first).
+- Registered limitations: Excel report schema / empty legacy manifest
+  colour fields stay Luxbaz-shaped; default profile stays
+  `luxbaz_handbag` (new stores pass `--profile`); input attribute
+  values must be enumerated in the profile.
+- Tests on the agent VM: **145 passed** (141 pre-C8 green + 4 new C8
+  tests in `tests/test_stage_c_c8.py`, `pathlib` paths). Owner re-runs
+  `python -m pytest -q` on the PC, then commits/pushes (exact commands
+  in the C8 report).

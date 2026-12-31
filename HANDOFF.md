@@ -5,7 +5,7 @@
 > Ask the user to share this file's path or paste its contents if the new chat
 > cannot access the repository.
 
-Last updated: 2026-12-31 (Stage C C5 profile-driven images; Stage B verified compatible)
+Last updated: 2026-12-31 (Stage C C8 end-to-end dry scenarios; C5 profile-driven images)
 
 ---
 
@@ -16,7 +16,7 @@ Last updated: 2026-12-31 (Stage C C5 profile-driven images; Stage B verified com
   (baseline `main` @ `d5f023a`); see `REFACTORING_CHANGELOG.md` for the exact
   owner git steps (baseline tag, `refactor/image-processing-stage-b` branch).
 - **Remote:** `origin` → `https://github.com/jlshoja/Image-Processing`.
-- **Tests:** 141 passing on the agent VM (`python -m pytest -q`; 133 Stage B + 8 Stage C C5),
+- **Tests:** 145 passing on the agent VM (`python -m pytest -q`; 133 Stage B + 8 Stage C C5 + 4 Stage C C8),
   verified on the agent VM, **not yet run on this PC**.
 - **Backup:** `backup/pre-refactoring-2026-12-24` (commit `333af74`) intact.
 

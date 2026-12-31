@@ -25,6 +25,18 @@ REQUIRED_SECTIONS = (
     "paths",
     "files",
     "encoding",
+)
+# Sections only the legacy Luxbaz color workflow consumes.  A generic
+# profile (Stage C / C8) must not have to carry Luxbaz color rules in
+# its settings just to convert and bind images; the Luxbaz path checks
+# these explicitly before touching any image (see processor.process).
+# Generic input-image extensions (the tracked settings.json lists the
+# same set explicitly); a generic store need not repeat it (C8).
+DEFAULT_SUPPORTED_EXTENSIONS = (
+    ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff",
+    ".heic", ".heif",
+)
+LEGACY_COLOR_SECTIONS = (
     "database",
     "color_map",
     "color_rules",
@@ -59,6 +71,8 @@ def load_settings(path: Path) -> dict:
     for section in REQUIRED_SECTIONS:
         if section not in data:
             raise SystemExit(f"settings file is missing the '{section}' section: {path}")
+    for section in LEGACY_COLOR_SECTIONS:
+        data.setdefault(section, {})
     return data
 
 
@@ -155,7 +169,10 @@ class Config:
     # --- settings sections ----------------------------------------------------
     @property
     def files(self) -> dict:
-        return self.settings["files"]
+        files = dict(self.settings.get("files") or {})
+        files.setdefault(
+            "supported_extensions", list(DEFAULT_SUPPORTED_EXTENSIONS))
+        return files
 
     @property
     def encoding(self) -> dict:
@@ -163,31 +180,31 @@ class Config:
 
     @property
     def database(self) -> dict:
-        return self.settings["database"]
+        return self.settings.get("database") or {}
 
     @property
     def color_map(self) -> dict:
-        return self.settings["color_map"]
+        return self.settings.get("color_map") or {}
 
     @property
     def color_rules(self) -> dict:
-        return self.settings["color_rules"]
+        return self.settings.get("color_rules") or {}
 
     @property
     def color_refs(self) -> dict:
-        return self.settings["color_refs"]
+        return self.settings.get("color_refs") or {}
 
     @property
     def color_modifiers(self) -> dict:
-        return self.settings["color_modifiers"]
+        return self.settings.get("color_modifiers") or {}
 
     @property
     def color_families(self) -> dict:
-        return self.settings["color_families"]
+        return self.settings.get("color_families") or {}
 
     @property
     def color_space(self) -> dict:
-        return self.settings["color_space"]
+        return self.settings.get("color_space") or {}
 
     @property
     def color_detection(self) -> dict:

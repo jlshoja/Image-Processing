@@ -1,7 +1,7 @@
 {
   "profile_id": "example_shoes",
   "schema_version": "profile-bundle.v1",
-  "profile_revision": 1,
+  "profile_revision": 2,
   "catalog": {
     "schema": "catalog-profile.v1",
     "images": {
@@ -11,8 +11,8 @@
         {"role": "gallery", "min": 0, "max": null},
         {"role": "variation", "min": 1, "max": null, "per_binding_max": null}
       ],
-      "filename_template": "{sku}_{color}_{size}_{view}.webp",
-      "binding_selector": ["color", "size"],
+      "filename_template": "{sku}_{color}_{view}.webp",
+      "binding_selector": ["color"],
       "attribute_values": {
         "color": {
           "black": {"value": "مشکی", "token": "Black"},
@@ -21,8 +21,7 @@
           "سفید": {"value": "سفید", "token": "White"},
           "red": {"value": "قرمز", "token": "Red"},
           "قرمز": {"value": "قرمز", "token": "Red"}
-        },
-        "size": {"40": "40", "41": "41", "42": "42", "43": "43", "44": "44", "45": "45"}
+        }
       },
       "view_labels": [
         {"label": "front", "role": "variation", "view": "Front"},
@@ -34,8 +33,8 @@
       ],
       "default_role": "variation",
       "alt_title_templates": {
-        "alt": "{sku} {color} size {size} {view}",
-        "title": "{sku} {color} {size}"
+        "alt": "{sku} {color} {view}",
+        "title": "{sku} {color}"
       },
       "manifest_schema": "image-manifest.v1+role-binding"
     }

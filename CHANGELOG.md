@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased — 2026-12-31 — Stage C C8: end-to-end dry scenarios
+
+- Scenario A (mobile accessories) and scenario B (shoes, colour+size
+  product) run dry through `process` with synthetic images; the
+  `luxbaz_handbag` profile is the regression freeze (policy, template,
+  selector and Main/Gallery_01 role counts unchanged).
+- Leak fix: `example_shoes` now binds photos by colour only
+  (`binding_selector: ["color"]`, profile revision 2, template
+  `{sku}_{color}_{view}.webp`), matching Import Builder, so one colour
+  photo serves every size; a synthetic colour+size selector still
+  rejects a missing size label.
+- Leak fix: a generic profile's `settings.json` needs only
+  `paths`/`files`/`encoding` (supported extensions default in code);
+  the Luxbaz colour sections are required only by the Luxbaz workflow,
+  which now refuses clearly before touching any image when they are
+  absent.
+- Registered limitations: the Excel report schema and the empty
+  legacy manifest colour fields stay Luxbaz-shaped (the manifest
+  role/binding is the generic contract); the default profile remains
+  `luxbaz_handbag`, so a new store selects `--profile` explicitly;
+  input labels must be enumerated in the profile `attribute_values`.
+- 4 new tests (`tests/test_stage_c_c8.py`, `pathlib` paths):
+  145 passed (141 pre-C8 tests green, C5 shoe expectations updated to
+  colour-only binding).
+
 ## Unreleased — 2026-12-31 — Stage C C5: profile-driven images
 
 ### Added

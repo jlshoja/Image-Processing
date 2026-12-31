@@ -196,9 +196,12 @@ Named policies:
   (here `model`) binds an image to that variation combination; without
   attribute labels it binds to the product gallery.
 - `variation-image-v1` (`profiles/example_shoes.json`) — every image must
-  carry a label for each `binding_selector` attribute (here color + size,
-  e.g. `black 42 front.png` → `SH1_Black_42_Front.webp`); a missing label is
-  reported and skipped, never guessed.
+  carry a label for each `binding_selector` attribute (here colour only,
+  e.g. `black front.png` → `SH1_Black_Front.webp`, serving every size of
+  that colour in Import Builder; Stage C C8 aligned this profile with
+  the Builder selector); a missing label is reported and skipped, never
+  guessed. A profile may still select a fuller combination such as
+  colour+size.
 
 Input labels for the generic policies are defined in the profile:
 `attribute_values` maps an input label to its canonical value and filename
@@ -219,7 +222,7 @@ are unchanged, so current consumers keep working and ignore the new fields.
 ## Tests
 
 ```bash
-python -m pytest -q   # 141 tests (133 Stage B + 8 Stage C C5)
+python -m pytest -q   # 145 tests (133 Stage B + 8 Stage C C5 + 4 Stage C C8)
 ```
 
 Current normalization/slug behavior is unchanged and is characterized by

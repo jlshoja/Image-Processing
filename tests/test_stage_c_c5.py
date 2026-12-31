@@ -52,7 +52,9 @@ def test_shipped_profiles_load_and_luxbaz_is_unchanged():
     assert luxbaz.binding_selector == ("color",)
     shoes = load_image_profile(PROJECT_ROOT, "example_shoes")
     assert shoes.policy == "variation-image-v1"
-    assert shoes.binding_selector == ("color", "size")
+    # C8: the shipped shoe profile binds photos by colour only, so one
+    # colour photo serves every size (same selector as Import Builder).
+    assert shoes.binding_selector == ("color",)
     accessories = load_image_profile(PROJECT_ROOT, "example_accessories")
     assert accessories.policy == "generic-gallery-v1"
     assert accessories.binding_selector == ("model",)
@@ -63,42 +65,56 @@ def test_shipped_profiles_load_and_luxbaz_is_unchanged():
 def test_variation_profile_names_and_binds_without_main_rule(tmp_path, config):
     ai_edited, site, cfg = _cfg(tmp_path, config, "example_shoes")
     # No "Main"/شاخص label anywhere: the Luxbaz count rule must not apply.
-    _image(ai_edited / "SH1" / "black 42 front.png")
-    _image(ai_edited / "SH1" / "مشکی ۴۲ بغل.png")
-    _image(ai_edited / "SH1" / "white-43.png")
+    # C8: colour-only binding -- no size label is needed or guessed.
+    _image(ai_edited / "SH1" / "black front.png")
+    _image(ai_edited / "SH1" / "مشکی بغل.png")
+    _image(ai_edited / "SH1" / "white.png")
     assert process(find_ai_edited_sources(cfg), cfg) == 0
     names = sorted(p.name for p in (site / "SH1").iterdir())
     assert names == [
-        "SH1_Black_42_Front.webp",
-        "SH1_Black_42_Side.webp",
-        "SH1_White_43.webp",
+        "SH1_Black_Front.webp",
+        "SH1_Black_Side.webp",
+        "SH1_White.webp",
     ]
     for path in (site / "SH1").iterdir():
         with Image.open(path) as img:
             assert img.format == "WEBP"
     manifest = _manifest(tmp_path)
     by_output = {entry["output"]: entry for entry in manifest.values()}
-    front = by_output["SH1/SH1_Black_42_Front.webp"]
+    front = by_output["SH1/SH1_Black_Front.webp"]
     assert front["profile_id"] == "example_shoes"
     assert front["image_policy"] == "variation-image-v1"
     assert front["role"] == "variation"
     assert front["binding"] == {
         "type": "variation",
         "sku": "SH1",
-        "attributes": {"color": "مشکی", "size": "42"},
+        "attributes": {"color": "مشکی"},
     }
-    assert front["alt_text"] == "SH1 مشکی size 42 Front"
-    white = by_output["SH1/SH1_White_43.webp"]
-    assert white["binding"]["attributes"] == {"color": "سفید", "size": "43"}
+    assert front["alt_text"] == "SH1 مشکی Front"
+    white = by_output["SH1/SH1_White.webp"]
+    assert white["binding"]["attributes"] == {"color": "سفید"}
 
 
 def test_variation_profile_rejects_incomplete_binding(tmp_path, config):
     ai_edited, site, cfg = _cfg(tmp_path, config, "example_shoes")
-    _image(ai_edited / "SH2" / "black front.png")  # size missing: no guessing
-    _image(ai_edited / "SH2" / "black 42 front.png")
+    _image(ai_edited / "SH2" / "front.png")  # colour missing: no guessing
+    _image(ai_edited / "SH2" / "black front.png")
     assert process(find_ai_edited_sources(cfg), cfg) == 0
     names = sorted(p.name for p in (site / "SH2").iterdir())
-    assert names == ["SH2_Black_42_Front.webp"]
+    assert names == ["SH2_Black_Front.webp"]
+    # The arbitrary-combination capability itself is unchanged: a
+    # synthetic color+size selector still rejects a missing size.
+    bundle = json.loads(
+        (PROFILES_DIR / "example_shoes.json").read_text(encoding="utf-8"))
+    images = bundle["catalog"]["images"]
+    images["binding_selector"] = ["color", "size"]
+    images["filename_template"] = "{sku}_{color}_{size}_{view}.webp"
+    images["attribute_values"]["size"] = {"42": "42", "43": "43"}
+    two_axis = profile_from_bundle(bundle)
+    assert two_axis.parse_filename("black front").problem == \
+        "missing variation label(s): size"
+    parsed = two_axis.parse_filename("black 42 front")
+    assert parsed.attributes == {"color": "مشکی", "size": "42"}
 
 
 def test_generic_gallery_profile_binds_by_model(tmp_path, config):

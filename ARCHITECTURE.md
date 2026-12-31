@@ -132,7 +132,10 @@ an explicit `Config` object rather than module-level globals.
   generic/variation profiles skip the product database and color mapping,
   take labels/roles/template/holds from the profile, reuse the same WebP
   conversion and manifest resume, and add `profile_id` / `image_policy` /
-  `role` / `binding` to manifest entries additively.
+  `role` / `binding` to manifest entries additively. Stage C C8 ran the
+  accessories/shoes dry scenarios end to end, aligned `example_shoes`
+  to colour-only binding (the Import Builder selector) and made the
+  Luxbaz colour settings sections legacy-only requirements.
 - **Testability.** Unit tests cover text normalization, filename labels,
   color matching, compression, database parsing, the merged process workflow,
   WebP validation and path safety; tests use a temporary `Config` instead of
