@@ -1,7 +1,8 @@
 # HANDOFF — Project State & Continuation Guide
 
-> **For a new AI chat/session:** read this file first, then `AGENTS.md`
-> (mandatory Git/branch workflow) and `WORKFLOW.md` (detailed pipeline).
+> **For a new AI chat/session:** read this file (`docs/HANDOFF.md`) first,
+> then `../AGENTS.md` (mandatory Git/branch workflow) and `WORKFLOW.md`
+> (detailed pipeline, in this `docs/` folder).
 > Ask the user to share this file's path or paste its contents if the new chat
 > cannot access the repository.
 
@@ -170,7 +171,8 @@ Nescafe defaults); the Nescafe family stays `coffee` (D-002).
 | `report.py` | writes `color-report.xlsx` |
 | `text.py`, `logging_setup.py` | normalization helpers, UTF-8 console logging |
 
-Design docs: `ARCHITECTURE.md`, `WORKFLOW.md`, `CHANGELOG.md`, `README.md`.
+Design docs: `ARCHITECTURE.md` and `WORKFLOW.md` (in this `docs/` folder),
+`../CHANGELOG.md`, `../README.md`.
 
 ---
 
@@ -197,7 +199,7 @@ Design docs: `ARCHITECTURE.md`, `WORKFLOW.md`, `CHANGELOG.md`, `README.md`.
 
 ## 8. Git/agent rules
 
-Follow `AGENTS.md`:
+Follow `../AGENTS.md`:
 1. Check `git status`, current branch, `git log -1`.
 2. Never develop directly on `main`/`master`; create `feature/...` or `bugfix/...` branch.
 3. Commit logical changes, run `python -m pytest -q`, push, then merge to `main` and push `main`.
@@ -210,7 +212,7 @@ Follow `AGENTS.md`:
 
 Give the new chat this prompt:
 
-> Read `HANDOFF.md` first, then `AGENTS.md` and `WORKFLOW.md`. Check git status/branch.
+> Read `docs/HANDOFF.md` first, then `AGENTS.md` and `docs/WORKFLOW.md`. Check git status/branch.
 > Continue the Luxbaz Image Processing project from the state described there.
 > Ask before deleting/moving any user images.
 

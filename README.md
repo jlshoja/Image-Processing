@@ -245,12 +245,13 @@ Current normalization/slug behavior is unchanged and is characterized by
 the embedded contract vectors in `tests/color_vectors.json`
 (`COL`/`SLUG`/`OVR`/`FAM`) and `tests/image_policy_vectors.json`
 (`IMG-001`..`IMG-007`, default and legacy). See
-`REFACTORING_CHANGELOG.md` for the Stage B record and
+`docs/REFACTORING_CHANGELOG.md` for the Stage B record and
 `tests/test_stage_c_c5.py` for the profile-driven image policies.
 
 ## Documentation
 
-- `HANDOFF.md` – current project state and how to continue in a new chat
-- `ARCHITECTURE.md` – module structure and design decisions
-- `WORKFLOW.md` – complete input/output workflow and file rules
+- `docs/HANDOFF.md` – current project state and how to continue in a new chat
+- `docs/ARCHITECTURE.md` – module structure and design decisions
+- `docs/WORKFLOW.md` – complete input/output workflow and file rules
+- `docs/REFACTORING_CHANGELOG.md` – refactoring record
 - `CHANGELOG.md` – changes made over time

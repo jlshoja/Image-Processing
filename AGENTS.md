@@ -307,7 +307,7 @@ CHANGELOG.md
 
 MIGRATION_STATUS.md
 
-ARCHITECTURE.md
+docs/ARCHITECTURE.md
 ```
 
 Code changes without necessary documentation updates are incomplete.
