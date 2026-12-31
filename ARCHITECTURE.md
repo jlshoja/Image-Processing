@@ -25,11 +25,11 @@ service; it processes files placed in the configured folders.
 | `process_images.py` | Backward-compatible launcher; delegates to `image_processor.cli.main`. |
 | `image_processor/__main__.py` | Enables `python -m image_processor`. |
 | `image_processor/__init__.py` | Registers HEIF/HEIC support (`pillow-heif`) and package version. |
-| `image_processor/cli.py` | Parses `convert` / `process`, loads `Config`, configures logging, prints usage and runs the chosen workflow. |
+| `image_processor/cli.py` | Parses `convert` / `process [--reprocess]`, loads `Config`, returns exit `1` when a product was held, configures logging, prints usage and runs the chosen workflow. |
 | `image_processor/config.py` | Loads `settings.json` + merges `settings.local.json`, validates required sections, resolves all paths, provides immutable `Config` and output-safety check. |
 | `image_processor/logging_setup.py` | Configures console logging (UTF-8 safe for Persian/Arabic names on Windows). |
 | `image_processor/text.py` | Persian/Arabic normalization, digit normalization, product code normalization, slug generation, trailing count removal, featured-name detection (used by product-DB color resolution). |
-| `image_processor/naming.py` | Persian filename label parsing: spacing-tolerant color lookup via `color_mapping.xlsx`, view-label table (Front/Side/Back/Top/Main/Gallery_01), Nescafe filename overrides, standardized `ProductCode_Color_View` stem builder, strict reporting of unlisted Persian labels. |
+| `image_processor/naming.py` | Persian filename label parsing: spacing-tolerant color lookup via `color_mapping.xlsx`, view-label table (Front/Side/Back/Top/Main/Gallery_01), config-driven filename overrides (`files.color_name_overrides`, built-in Nescafe defaults), standardized `ProductCode_Color_View` stem builder, strict reporting of unlisted Persian labels. |
 | `image_processor/color_math.py` | RGB/hex conversion, HSV conversion, Lab conversion, `color_distance` and `identity_distance` using settings weights. |
 | `image_processor/color_detection.py` | Downscaled image loading for color analysis, background estimation, object pixel masking, dominant object color, HSV rule-based color naming. |
 | `image_processor/color_naming.py` | Color reference/modifier resolution, canonical color names, color clustering, Hungarian assignment, per-product color assignment. |
@@ -37,6 +37,7 @@ service; it processes files placed in the configured folders.
 | `image_processor/manifest.py` | Load/save `manifest.json` atomically, source keys relative to the AI-edited folder, manifest record listing. |
 | `image_processor/report.py` | Writes the Excel color report (`detected` and `missing` sheets). |
 | `image_processor/converter.py` | Shared WebP conversion engine: quality search/blur fallback, collision-safe naming, temp-file atomic writes, `validate_webp`. Used by `convert` and by `process` for final site-ready output. |
+| `image_processor/image_policy.py` | Pure `main-gallery-count-v1` helpers: effective-layout union by output path (existing files + manifest + planned outputs), `Main`/`Gallery_01` counting, held verdict and exact held-row wording. |
 | `image_processor/processor.py` | Merged process workflow: AI-edited source discovery, manifest resume, Persian filename parsing, filename-color priority, automatic color detection/assignment fallback, standardized naming with duplicate suffixes, WebP conversion + validation into `site-ready/`, report generation. |
 
 ## Component relationships
@@ -73,6 +74,15 @@ an explicit `Config` object rather than module-level globals.
   - `paths.final_dir` → `data/output/site-ready`
   - `paths.color_report` → `data/reports/color-report.xlsx`
   - `paths.manifest` → `data/reports/manifest.json`
+  - `paths.product_db` → `../Common Data/Product Database.xlsx` and
+    `paths.color_map` → `../Common Data/color_mapping.xlsx` (exact paths;
+    `paths.allow_fuzzy_match` defaults to `false`, opt-in `true` warns with
+    both filenames)
+  - `database.code_column = 1`, `database.color_column = 14` are fallbacks
+    only; header names are matched first
+  - `image_policy.mode` defaults to `main-gallery-count-v1` (also when the
+    section is absent); `legacy` is the explicit opt-in rollback; unknown
+    values fail before processing
 - `settings.local.json` (next to the settings file, gitignored) is deep-merged
   on top, typically overriding `paths.product_db` and `paths.color_map`.
 - `IMAGE_SETTINGS` optionally selects another settings file.
@@ -110,6 +120,12 @@ an explicit `Config` object rather than module-level globals.
 - **Backward-compatible entry points.** `python process_images.py ...` and
   `run.bat` continue to work; `python -m image_processor ...` is the preferred
   form.
+- **Count-policy preflight (Stage B, D-006/D-007).** `process` plans every
+  pending item of a product (color, token, output path) before writing,
+  preflights the effective layout, and only then converts. Held products
+  get no writes and one `held:` row in the report `missing` sheet; the run
+  exits `1`. `--reprocess` replaces outputs in place and reports stale
+  outputs instead of deleting them.
 - **Testability.** Unit tests cover text normalization, filename labels,
   color matching, compression, database parsing, the merged process workflow,
   WebP validation and path safety; tests use a temporary `Config` instead of

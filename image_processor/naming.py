@@ -153,11 +153,29 @@ def parse_filename(stem: str, entries: list[_ColorPattern]) -> ParsedFilename:
     return parsed
 
 
-def color_filename_token(english: str) -> str:
-    """Mapping English name -> filename color token."""
+def _override_key(name: str) -> str:
+    """Space/underscore-insensitive lookup key for override labels."""
+    return re.sub(r"[\s_]+", " ", str(name).strip()).casefold()
+
+
+def color_filename_token(english: str, overrides: dict | None = None) -> str:
+    """Mapping English name -> filename color token.
+
+    ``overrides`` (from ``files.color_name_overrides``) are merged over the
+    built-in defaults, so old settings files without the key keep the exact
+    legacy Nescafe tokens and a custom entry can add or replace a label.
+    Lookup tolerates spaced/underscored spellings of a label.
+    """
     name = str(english).strip()
-    if name in COLOR_NAME_OVERRIDES:
-        return COLOR_NAME_OVERRIDES[name]
+    table = dict(COLOR_NAME_OVERRIDES)
+    if overrides:
+        table.update({str(k): str(v) for k, v in overrides.items()})
+    if name in table:
+        return table[name]
+    key = _override_key(name)
+    for label, token in table.items():
+        if _override_key(label) == key:
+            return token
     return re.sub(r"\s+", "_", name)
 
 

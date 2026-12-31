@@ -5,16 +5,19 @@
 > Ask the user to share this file's path or paste its contents if the new chat
 > cannot access the repository.
 
-Last updated: 2026-12-27
+Last updated: 2026-12-31 (Stage B refactor, ECOSYSTEM_CONTRACT 1.1.1)
 
 ---
 
 ## 1. Current project status
 
 - **Version:** 3.0.0 (merged process + finalize; Persian filename standard).
-- **Branch:** `main` (clean working tree, synced with `origin/main`).
+- **Branch:** Stage B changes are in the working tree, **not yet committed**
+  (baseline `main` @ `d5f023a`); see `REFACTORING_CHANGELOG.md` for the exact
+  owner git steps (baseline tag, `refactor/image-processing-stage-b` branch).
 - **Remote:** `origin` → `https://github.com/jlshoja/Image-Processing`.
-- **Tests:** 87 passing (`python -m pytest -q`).
+- **Tests:** 133 passing (`python -m pytest -q`; 87 baseline + 46 Stage B),
+  verified on the agent VM, **not yet run on this PC**.
 - **Backup:** `backup/pre-refactoring-2026-12-24` (commit `333af74`) intact.
 
 ### Git history (recent)
@@ -61,6 +64,7 @@ Supporting outputs:
 ```bash
 python -m image_processor convert
 python -m image_processor process
+python -m image_processor process --reprocess   # rerun recorded sources in place
 # backward-compatible entry point:
 python process_images.py convert|process
 # tests:
@@ -112,13 +116,25 @@ Paths live in gitignored `settings.local.json` (`settings.local.json.example` is
 the template):
 
 - `product_db`: `E:\Luxbaz\All Codes\Projects\01-New_Luxbaz_Product\Common Data\Product Database.xlsx`
-  - Sheet 1, header row 1; product code column 1 (`کد محصول`), color column 15 (`رنگ`).
+  - Sheet 1, header row 1; product code column 1 (`کد محصول`), color column 14 (`رنگ`); headers are matched first, columns 1/14 are the fallback.
   - Persian colors separated by `| , ، ; ؛` or newline; counts like `آبی ۱` ignored.
 - `color_map`: `E:\Luxbaz\All Codes\Projects\01-New_Luxbaz_Product\Common Data\color_mapping.xlsx`
   - Columns: `Persian`, `English`, `Color code` (74 color rows).
   - English display names are used for filenames; `Color code` is unused there.
 
-`process` stops before touching images if either file is missing.
+`process` stops before touching images if either file is missing. Lookup is
+exact by default (`paths.allow_fuzzy_match = false` in tracked
+`settings.json`, which also carries the exact `../Common Data/...` paths);
+fuzzy matching is explicit opt-in and warns with both filenames.
+
+**Image policy:** `image_policy.mode` defaults to `main-gallery-count-v1`:
+exactly one `Main` and zero or one `Gallery_01` per product over the
+effective layout (existing files + manifest + planned outputs, union by
+output path). Violations hold the product (no writes, one `held:` row in
+the report `missing` sheet, other products continue, exit code `1`);
+missing `Gallery_01` never holds. `legacy` is the explicit opt-in rollback.
+Filename overrides are config-driven (`files.color_name_overrides`, same
+Nescafe defaults); the Nescafe family stays `coffee` (D-002).
 
 ---
 
@@ -141,7 +157,8 @@ the template):
 
 | Module | Role |
 |---|---|
-| `cli.py` | `convert` / `process` dispatch, usage |
+| `cli.py` | `convert` / `process [--reprocess]` dispatch, usage, held exit code |
+| `image_policy.py` | `main-gallery-count-v1` effective-layout counting + held verdict |
 | `config.py` | settings load + local merge, immutable `Config`, path safety |
 | `converter.py` | shared WebP engine; `convert` (originals → ai-upload), `validate_webp`; final output conversion used by `process` |
 | `processor.py` | merged `process` workflow: manifest resume, Persian label parsing, DB/color matching, auto detection fallback, standardized naming, WebP conversion + validation to site-ready, report |

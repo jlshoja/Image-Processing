@@ -62,13 +62,27 @@ the application refuses to write outputs inside an input folder.
 ```json
 {
   "paths": {
-    "product_db": "E:\\path\\to\\Product Database .xlsx",
+    "product_db": "E:\\path\\to\\Product Database.xlsx",
     "color_map": "E:\\path\\to\\color_mapping.xlsx"
   }
 }
 ```
 
 - Environment variable `IMAGE_SETTINGS` can point to a different settings file.
+- Tracked defaults already point at the exact shared files
+  (`paths.product_db = ../Common Data/Product Database.xlsx`,
+  `paths.color_map = ../Common Data/color_mapping.xlsx`, relative to the
+  project root) and at the actual database columns (fallback
+  `database.code_column = 1`, `database.color_column = 14`; header names
+  `کد محصول` / `رنگ` are matched first, the fallback is only used — with a
+  warning — when a header is absent).
+- Workbook lookup is exact by default (`paths.allow_fuzzy_match = false`).
+  Setting it to `true` is an explicit opt-in: a fuzzy-resolved file is then
+  used with a WARNING naming both the configured and resolved filenames.
+- Filename label overrides live in `files.color_name_overrides`
+  (`Café au Lait (Nescafé)` → `Nescafe`,
+  `Dark Café au Lait (Nescafé)` → `Dark_Nescafe`); the same values are the
+  built-in defaults when the key is absent.
 
 ## Running the application
 
@@ -86,6 +100,7 @@ Run `run.bat` and choose:
 ```bash
 python -m image_processor convert
 python -m image_processor process
+python -m image_processor process --reprocess
 ```
 
 The backward-compatible entry point also works:
@@ -140,13 +155,37 @@ must match the product code in the product database).
   writing, saved directly to `data/output/site-ready/<product-code>/`.
 - Saves progress per image in `data/reports/manifest.json`; reruns skip
   already processed images and regenerate deleted outputs.
+  `process --reprocess` reruns every discovered source: a recomputed output
+  at the same path replaces the old file in place; if the recomputed name
+  differs, the new file is written, the manifest entry is updated, and the
+  old file is left in place and reported as `stale output: <path>` in the
+  `missing` sheet (never silently deleted). A failure during reprocess
+  keeps the previous valid manifest entry and output.
+- **Image policy (default `image_policy.mode = "main-gallery-count-v1"`):**
+  before writing anything for a product, the effective layout (existing
+  `site-ready/<code>/` files + manifest records + this run's planned
+  outputs, union by output path, each path counted once) must contain
+  exactly one `Main` and zero or one `Gallery_01`. A missing `Gallery_01`
+  never holds. On a violation (`MISSING_MAIN`, `MULTIPLE_MAIN`,
+  `MULTIPLE_GALLERY_01`) nothing is written for that product, existing
+  files/manifest entries are preserved, one `held: ...` row is added to the
+  `missing` sheet, other products continue, and the exit code is `1`.
+  `image_policy.mode = "legacy"` is the explicit opt-in rollback to the
+  previous behavior (no count holds). An unknown mode fails before
+  processing.
 - Writes `data/reports/color-report.xlsx` (`detected` and `missing` sheets).
 
 ## Tests
 
 ```bash
-python -m pytest
+python -m pytest -q   # 133 tests
 ```
+
+Current normalization/slug behavior is unchanged and is characterized by
+the embedded contract vectors in `tests/color_vectors.json`
+(`COL`/`SLUG`/`OVR`/`FAM`) and `tests/image_policy_vectors.json`
+(`IMG-001`..`IMG-007`, default and legacy). See
+`REFACTORING_CHANGELOG.md` for the Stage B record.
 
 ## Documentation
 

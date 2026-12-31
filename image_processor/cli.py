@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 def _print_usage(config: Config) -> None:
     max_kb = config.encoding["max_bytes"] // 1024
-    logger.info("Usage: python -m image_processor [convert|process]")
+    logger.info("Usage: python -m image_processor [convert|process [--reprocess]]")
     logger.info(f"  settings: {config.settings_file}")
     logger.info(
         f"  convert  - stage 1: compress original photos to WebP under {max_kb} KB "
@@ -36,8 +36,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     configure_logging()
     args = list(sys.argv[1:] if argv is None else argv)
     mode = args[0].lower() if args else ""
+    extra = [a.lower() for a in args[1:]]
+    reprocess = extra == ["--reprocess"]
     config = Config.load()
-    if mode not in ("convert", "process"):
+    if mode not in ("convert", "process") or (extra and not (mode == "process" and reprocess)):
         _print_usage(config)
         return 0
     logger.info(f"settings: {config.settings_file}")
@@ -47,8 +49,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"\n{len(converted)} file(s) prepared for AI upload in {config.converted_dir}/."
         )
     else:
-        process(find_ai_edited_sources(config), config)
-        logger.info(
-            f"\nDone: website-ready WebP files in {config.final_dir}/<product code>/."
+        exit_code = process(
+            find_ai_edited_sources(config), config, reprocess=reprocess
         )
+        if exit_code:
+            logger.warning(
+                "\nDone with held product(s): see the missing sheet of "
+                f"{config.color_report_path}."
+            )
+        else:
+            logger.info(
+                f"\nDone: website-ready WebP files in {config.final_dir}/<product code>/."
+            )
+        return exit_code
     return 0

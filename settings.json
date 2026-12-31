@@ -6,8 +6,9 @@
     "final_dir": "data/output/site-ready",
     "color_report": "data/reports/color-report.xlsx",
     "manifest": "data/reports/manifest.json",
-    "product_db": "Product Database .xlsx",
-    "color_map": "color_mapping.xlsx"
+    "product_db": "../Common Data/Product Database.xlsx",
+    "color_map": "../Common Data/color_mapping.xlsx",
+    "allow_fuzzy_match": false
   },
   "files": {
     "supported_extensions": [
@@ -27,7 +28,11 @@
       "hero",
       "primary"
     ],
-    "featured_suffix": "main"
+    "featured_suffix": "main",
+    "color_name_overrides": {
+      "Café au Lait (Nescafé)": "Nescafe",
+      "Dark Café au Lait (Nescafé)": "Dark_Nescafe"
+    }
   },
   "encoding": {
     "max_bytes": 102400,
@@ -42,6 +47,9 @@
       1.7
     ]
   },
+  "image_policy": {
+    "mode": "main-gallery-count-v1"
+  },
   "color_detection": {
     "max_side": 400,
     "alpha_threshold": 128,
@@ -54,8 +62,8 @@
     "header_row": 1,
     "code_header": "کد محصول",
     "color_header": "رنگ",
-    "code_column": 2,
-    "color_column": 15
+    "code_column": 1,
+    "color_column": 14
   },
   "color_map": {
     "sheet": null,

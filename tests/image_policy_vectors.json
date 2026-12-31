@@ -1,0 +1,587 @@
+{
+  "schema_id": "image-policy-vectors.v1",
+  "contract_version": "1.1.1",
+  "provenance": {
+    "method": "derived_from_code_reading",
+    "executed": false,
+    "derived_on": "2026-12-31",
+    "statement": "All expected outcomes were derived by reading the implementation source and the corrected contract. No project code, tests, CLI, or network calls were executed while producing these vectors."
+  },
+  "fixture_semantics": {
+    "product_folder": "site-ready/<SKU>/",
+    "view_values": "Main, Gallery_01, or empty string for an unnumbered base {SKU}_{color}.webp file",
+    "existing_site_ready": "Files already present before an Image Processing run, relative to the site-ready root.",
+    "pending_sources": "AI-edited source files that Image Processing would convert in this run; planned_output is the canonical output path for the given color/view.",
+    "effective_catalog_files": "The product folder contents after pending sources are present (used by Builder and Product Import for the layout verdict), de-duplicated by canonical site-ready relative output path.",
+    "effective_layout_union": "Union by canonical site-ready relative output path (POSIX): existing site-ready files + existing manifest records + planned outputs of pending sources. A photo whose output path appears in more than one source (present both on disk and in the manifest, or reprocessed) is counted once. Builder's effective catalog is likewise keyed by canonical output path so a photo present both on disk and in the manifest counts once.",
+    "manifest_existing": "Already-recorded manifest entries before an incremental Image Processing run (simplified to fields relevant to this fixture)."
+  },
+  "policy_profiles": {
+    "main-gallery-count-v1": "Image Processing and Import Builder default: exactly one Main and zero or one Gallery_01 per product; hold on missing/multiple Main or multiple Gallery_01; no auto-selection; no other strict checks.",
+    "legacy": "Explicit opt-in rollback only: current pre-correction behavior, no count holds.",
+    "strict-color-product-v1": "Product Import unchanged reference: count rules plus per-color eligibility, mapping, filename/extension, ambiguity checks."
+  },
+  "reason_codes": {
+    "MISSING_MAIN": "Zero Main photos in the product folder.",
+    "MULTIPLE_MAIN": "Two or more Main photos in the product folder.",
+    "MULTIPLE_GALLERY_01": "Two or more Gallery_01 photos in the product folder."
+  },
+  "vectors": [
+    {
+      "id": "IMG-001",
+      "name": "valid-single-main",
+      "description": "Valid product with exactly one Main for its only color and no Gallery_01. Missing Gallery_01 is not an error.",
+      "product": {
+        "sku": "VP-1001",
+        "database_colors": ["Blue"],
+        "variation_colors": ["Blue"]
+      },
+      "existing_site_ready": [],
+      "manifest_existing": [],
+      "pending_sources": [
+        {
+          "source": "VP-1001/blue-main.jpg",
+          "planned_output": "VP-1001/VP-1001_Blue_Main.webp",
+          "color": "Blue",
+          "view": "Main"
+        }
+      ],
+      "effective_catalog_files": ["VP-1001/VP-1001_Blue_Main.webp"],
+      "expected": {
+        "image_processing_default": {
+          "decision": "process",
+          "exit_code": 0,
+          "new_images_written": ["VP-1001/VP-1001_Blue_Main.webp"],
+          "manifest_entries_added": 1,
+          "existing_manifest_entries_preserved": true,
+          "missing_held_rows": []
+        },
+        "image_processing_legacy": {
+          "decision": "process_with_current_legacy_behavior",
+          "exit_code": 0,
+          "new_images_written": ["VP-1001/VP-1001_Blue_Main.webp"],
+          "manifest_entries_added": 1,
+          "count_holds_applied": false
+        },
+        "import_builder_default": {
+          "decision": "emit",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1001-blue"],
+          "warnings": [],
+          "workbook_still_written": true
+        },
+        "import_builder_legacy": {
+          "decision": "emit_with_current_legacy_behavior",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1001-blue"],
+          "count_holds_applied": false
+        },
+        "product_import_strict": {
+          "decision": "ready",
+          "status": "Done",
+          "reason_codes": [],
+          "partial_writes": false
+        }
+      }
+    },
+    {
+      "id": "IMG-002",
+      "name": "missing-main",
+      "description": "Product has one Gallery_01 for its only color and no Main. Default Image/Builder and Product Import hold; legacy Image/Builder proceed.",
+      "product": {
+        "sku": "VP-1101",
+        "database_colors": ["Blue"],
+        "variation_colors": ["Blue"]
+      },
+      "existing_site_ready": [],
+      "manifest_existing": [],
+      "pending_sources": [
+        {
+          "source": "VP-1101/blue-gallery-01.jpg",
+          "planned_output": "VP-1101/VP-1101_Blue_Gallery_01.webp",
+          "color": "Blue",
+          "view": "Gallery_01"
+        }
+      ],
+      "effective_catalog_files": ["VP-1101/VP-1101_Blue_Gallery_01.webp"],
+      "expected": {
+        "image_processing_default": {
+          "decision": "hold",
+          "exit_code": 1,
+          "new_images_written": [],
+          "manifest_entries_added": 0,
+          "existing_manifest_entries_preserved": true,
+          "missing_held_rows": [
+            {
+              "product_code": "VP-1101",
+              "color": "",
+              "problem": "held: MISSING_MAIN (0 Main / 1 Gallery_01); fix: add exactly one Main photo for VP-1101; existing files are not changed"
+            }
+          ]
+        },
+        "image_processing_legacy": {
+          "decision": "process_with_current_legacy_behavior",
+          "exit_code": 0,
+          "new_images_written": ["VP-1101/VP-1101_Blue_Gallery_01.webp"],
+          "manifest_entries_added": 1,
+          "count_holds_applied": false
+        },
+        "import_builder_default": {
+          "decision": "hold",
+          "exit_code": 1,
+          "parent_row": false,
+          "variation_skus": [],
+          "warnings": [
+            {
+              "code": "HELD_IMAGE_LAYOUT",
+              "reason_code": "MISSING_MAIN",
+              "sku": "VP-1101",
+              "message": "HELD VP-1101: MISSING_MAIN (0 Main / 1 Gallery_01); fix: add exactly one Main photo for VP-1101; existing files are not changed"
+            }
+          ],
+          "workbook_still_written": true
+        },
+        "import_builder_legacy": {
+          "decision": "emit_with_current_legacy_behavior",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1101-blue"],
+          "count_holds_applied": false,
+          "auto_selection": "first_natural_sorted_featured_else_first_gallery"
+        },
+        "product_import_strict": {
+          "decision": "hold",
+          "status": "Held",
+          "reason_codes": ["MISSING_MAIN"],
+          "partial_writes": false
+        }
+      }
+    },
+    {
+      "id": "IMG-003",
+      "name": "two-main",
+      "description": "Two colors each with a Main photo. Default Image/Builder and Product Import hold; legacy Image/Builder proceed and auto-select the first Main.",
+      "product": {
+        "sku": "VP-1201",
+        "database_colors": ["Blue", "Red"],
+        "variation_colors": ["Blue", "Red"]
+      },
+      "existing_site_ready": [],
+      "manifest_existing": [],
+      "pending_sources": [
+        {
+          "source": "VP-1201/blue-main.jpg",
+          "planned_output": "VP-1201/VP-1201_Blue_Main.webp",
+          "color": "Blue",
+          "view": "Main"
+        },
+        {
+          "source": "VP-1201/red-main.jpg",
+          "planned_output": "VP-1201/VP-1201_Red_Main.webp",
+          "color": "Red",
+          "view": "Main"
+        }
+      ],
+      "effective_catalog_files": [
+        "VP-1201/VP-1201_Blue_Main.webp",
+        "VP-1201/VP-1201_Red_Main.webp"
+      ],
+      "expected": {
+        "image_processing_default": {
+          "decision": "hold",
+          "exit_code": 1,
+          "new_images_written": [],
+          "manifest_entries_added": 0,
+          "existing_manifest_entries_preserved": true,
+          "missing_held_rows": [
+            {
+              "product_code": "VP-1201",
+              "color": "",
+              "problem": "held: MULTIPLE_MAIN (2 Main / 0 Gallery_01); fix: keep exactly one Main photo for VP-1201 and correct the others manually; existing files are not changed"
+            }
+          ]
+        },
+        "image_processing_legacy": {
+          "decision": "process_with_current_legacy_behavior",
+          "exit_code": 0,
+          "new_images_written": [
+            "VP-1201/VP-1201_Blue_Main.webp",
+            "VP-1201/VP-1201_Red_Main.webp"
+          ],
+          "manifest_entries_added": 2,
+          "count_holds_applied": false
+        },
+        "import_builder_default": {
+          "decision": "hold",
+          "exit_code": 1,
+          "parent_row": false,
+          "variation_skus": [],
+          "warnings": [
+            {
+              "code": "HELD_IMAGE_LAYOUT",
+              "reason_code": "MULTIPLE_MAIN",
+              "sku": "VP-1201",
+              "message": "HELD VP-1201: MULTIPLE_MAIN (2 Main / 0 Gallery_01); fix: keep exactly one Main photo for VP-1201 and correct the others manually; existing files are not changed"
+            }
+          ],
+          "workbook_still_written": true
+        },
+        "import_builder_legacy": {
+          "decision": "emit_with_current_legacy_behavior",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1201-blue", "VP-1201-red"],
+          "count_holds_applied": false,
+          "auto_selection": "first_natural_sorted_featured_else_first_gallery"
+        },
+        "product_import_strict": {
+          "decision": "hold",
+          "status": "Held",
+          "reason_codes": ["MULTIPLE_MAIN"],
+          "partial_writes": false
+        }
+      }
+    },
+    {
+      "id": "IMG-004",
+      "name": "no-gallery-01",
+      "description": "Valid single Main plus an unnumbered base photo; no Gallery_01. Missing Gallery_01 does not hold in any profile.",
+      "product": {
+        "sku": "VP-1301",
+        "database_colors": ["Blue"],
+        "variation_colors": ["Blue"]
+      },
+      "existing_site_ready": [],
+      "manifest_existing": [],
+      "pending_sources": [
+        {
+          "source": "VP-1301/blue-main.jpg",
+          "planned_output": "VP-1301/VP-1301_Blue_Main.webp",
+          "color": "Blue",
+          "view": "Main"
+        },
+        {
+          "source": "VP-1301/blue-base.jpg",
+          "planned_output": "VP-1301/VP-1301_Blue.webp",
+          "color": "Blue",
+          "view": ""
+        }
+      ],
+      "effective_catalog_files": [
+        "VP-1301/VP-1301_Blue.webp",
+        "VP-1301/VP-1301_Blue_Main.webp"
+      ],
+      "expected": {
+        "image_processing_default": {
+          "decision": "process",
+          "exit_code": 0,
+          "new_images_written": [
+            "VP-1301/VP-1301_Blue_Main.webp",
+            "VP-1301/VP-1301_Blue.webp"
+          ],
+          "manifest_entries_added": 2,
+          "existing_manifest_entries_preserved": true,
+          "missing_held_rows": []
+        },
+        "image_processing_legacy": {
+          "decision": "process_with_current_legacy_behavior",
+          "exit_code": 0,
+          "new_images_written": [
+            "VP-1301/VP-1301_Blue_Main.webp",
+            "VP-1301/VP-1301_Blue.webp"
+          ],
+          "manifest_entries_added": 2,
+          "count_holds_applied": false
+        },
+        "import_builder_default": {
+          "decision": "emit",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1301-blue"],
+          "warnings": [],
+          "workbook_still_written": true
+        },
+        "import_builder_legacy": {
+          "decision": "emit_with_current_legacy_behavior",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1301-blue"],
+          "count_holds_applied": false
+        },
+        "product_import_strict": {
+          "decision": "ready",
+          "status": "Done",
+          "reason_codes": [],
+          "partial_writes": false
+        }
+      }
+    },
+    {
+      "id": "IMG-005",
+      "name": "two-gallery-01",
+      "description": "One Main but two Gallery_01 photos across Blue and Red. Default Image/Builder and Product Import hold; legacy proceeds.",
+      "product": {
+        "sku": "VP-1401",
+        "database_colors": ["Blue", "Red"],
+        "variation_colors": ["Blue", "Red"]
+      },
+      "existing_site_ready": [],
+      "manifest_existing": [],
+      "pending_sources": [
+        {
+          "source": "VP-1401/blue-main.jpg",
+          "planned_output": "VP-1401/VP-1401_Blue_Main.webp",
+          "color": "Blue",
+          "view": "Main"
+        },
+        {
+          "source": "VP-1401/blue-gallery-01.jpg",
+          "planned_output": "VP-1401/VP-1401_Blue_Gallery_01.webp",
+          "color": "Blue",
+          "view": "Gallery_01"
+        },
+        {
+          "source": "VP-1401/red-gallery-01.jpg",
+          "planned_output": "VP-1401/VP-1401_Red_Gallery_01.webp",
+          "color": "Red",
+          "view": "Gallery_01"
+        }
+      ],
+      "effective_catalog_files": [
+        "VP-1401/VP-1401_Blue_Gallery_01.webp",
+        "VP-1401/VP-1401_Blue_Main.webp",
+        "VP-1401/VP-1401_Red_Gallery_01.webp"
+      ],
+      "expected": {
+        "image_processing_default": {
+          "decision": "hold",
+          "exit_code": 1,
+          "new_images_written": [],
+          "manifest_entries_added": 0,
+          "existing_manifest_entries_preserved": true,
+          "missing_held_rows": [
+            {
+              "product_code": "VP-1401",
+              "color": "",
+              "problem": "held: MULTIPLE_GALLERY_01 (1 Main / 2 Gallery_01); fix: keep at most one Gallery_01 photo for VP-1401 and correct the extra files manually; existing files are not changed"
+            }
+          ]
+        },
+        "image_processing_legacy": {
+          "decision": "process_with_current_legacy_behavior",
+          "exit_code": 0,
+          "new_images_written": [
+            "VP-1401/VP-1401_Blue_Main.webp",
+            "VP-1401/VP-1401_Blue_Gallery_01.webp",
+            "VP-1401/VP-1401_Red_Gallery_01.webp"
+          ],
+          "manifest_entries_added": 3,
+          "count_holds_applied": false
+        },
+        "import_builder_default": {
+          "decision": "hold",
+          "exit_code": 1,
+          "parent_row": false,
+          "variation_skus": [],
+          "warnings": [
+            {
+              "code": "HELD_IMAGE_LAYOUT",
+              "reason_code": "MULTIPLE_GALLERY_01",
+              "sku": "VP-1401",
+              "message": "HELD VP-1401: MULTIPLE_GALLERY_01 (1 Main / 2 Gallery_01); fix: keep at most one Gallery_01 photo for VP-1401 and correct the extra files manually; existing files are not changed"
+            }
+          ],
+          "workbook_still_written": true
+        },
+        "import_builder_legacy": {
+          "decision": "emit_with_current_legacy_behavior",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1401-blue", "VP-1401-red"],
+          "count_holds_applied": false,
+          "auto_selection": "first_natural_sorted_featured_else_first_gallery"
+        },
+        "product_import_strict": {
+          "decision": "hold",
+          "status": "Held",
+          "reason_codes": ["MULTIPLE_GALLERY_01"],
+          "partial_writes": false
+        }
+      }
+    },
+    {
+      "id": "IMG-006",
+      "name": "multi-color-valid",
+      "description": "Two colors, one Main, one Gallery_01 (Blue), one unnumbered base (Red). Valid in all profiles; Blue variation uses Gallery_01, Red uses base.",
+      "product": {
+        "sku": "VP-1501",
+        "database_colors": ["Blue", "Red"],
+        "variation_colors": ["Blue", "Red"]
+      },
+      "existing_site_ready": [],
+      "manifest_existing": [],
+      "pending_sources": [
+        {
+          "source": "VP-1501/blue-main.jpg",
+          "planned_output": "VP-1501/VP-1501_Blue_Main.webp",
+          "color": "Blue",
+          "view": "Main"
+        },
+        {
+          "source": "VP-1501/blue-gallery-01.jpg",
+          "planned_output": "VP-1501/VP-1501_Blue_Gallery_01.webp",
+          "color": "Blue",
+          "view": "Gallery_01"
+        },
+        {
+          "source": "VP-1501/red-base.jpg",
+          "planned_output": "VP-1501/VP-1501_Red.webp",
+          "color": "Red",
+          "view": ""
+        }
+      ],
+      "effective_catalog_files": [
+        "VP-1501/VP-1501_Blue_Gallery_01.webp",
+        "VP-1501/VP-1501_Blue_Main.webp",
+        "VP-1501/VP-1501_Red.webp"
+      ],
+      "expected": {
+        "image_processing_default": {
+          "decision": "process",
+          "exit_code": 0,
+          "new_images_written": [
+            "VP-1501/VP-1501_Blue_Main.webp",
+            "VP-1501/VP-1501_Blue_Gallery_01.webp",
+            "VP-1501/VP-1501_Red.webp"
+          ],
+          "manifest_entries_added": 3,
+          "existing_manifest_entries_preserved": true,
+          "missing_held_rows": []
+        },
+        "image_processing_legacy": {
+          "decision": "process_with_current_legacy_behavior",
+          "exit_code": 0,
+          "new_images_written": [
+            "VP-1501/VP-1501_Blue_Main.webp",
+            "VP-1501/VP-1501_Blue_Gallery_01.webp",
+            "VP-1501/VP-1501_Red.webp"
+          ],
+          "manifest_entries_added": 3,
+          "count_holds_applied": false
+        },
+        "import_builder_default": {
+          "decision": "emit",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1501-blue", "VP-1501-red"],
+          "warnings": [],
+          "workbook_still_written": true
+        },
+        "import_builder_legacy": {
+          "decision": "emit_with_current_legacy_behavior",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1501-blue", "VP-1501-red"],
+          "count_holds_applied": false
+        },
+        "product_import_strict": {
+          "decision": "ready",
+          "status": "Done",
+          "reason_codes": [],
+          "partial_writes": false
+        }
+      }
+    },
+    {
+      "id": "IMG-007",
+      "name": "incremental-second-main",
+      "description": "Incremental run: Blue Main is already processed and recorded in both existing_site_ready and manifest_existing with the same output path, so the union by output path counts it once; a new Red Main source is pending. The effective layout therefore has two Main. Default Image holds without writing the new image; legacy processes it; Builder default holds on the effective catalog; Product Import holds.",
+      "product": {
+        "sku": "VP-1601",
+        "database_colors": ["Blue", "Red"],
+        "variation_colors": ["Blue", "Red"]
+      },
+      "existing_site_ready": ["VP-1601/VP-1601_Blue_Main.webp"],
+      "manifest_existing": [
+        {
+          "source": "VP-1601/blue-main.jpg",
+          "record": {
+            "output": "VP-1601/VP-1601_Blue_Main.webp",
+            "code": "VP-1601",
+            "color": "Blue",
+            "view": "Main",
+            "featured": true
+          }
+        }
+      ],
+      "pending_sources": [
+        {
+          "source": "VP-1601/red-main.jpg",
+          "planned_output": "VP-1601/VP-1601_Red_Main.webp",
+          "color": "Red",
+          "view": "Main"
+        }
+      ],
+      "effective_catalog_files": [
+        "VP-1601/VP-1601_Blue_Main.webp",
+        "VP-1601/VP-1601_Red_Main.webp"
+      ],
+      "expected": {
+        "image_processing_default": {
+          "decision": "hold",
+          "exit_code": 1,
+          "new_images_written": [],
+          "manifest_entries_added": 0,
+          "existing_manifest_entries_preserved": true,
+          "existing_output_files_preserved": ["VP-1601/VP-1601_Blue_Main.webp"],
+          "missing_held_rows": [
+            {
+              "product_code": "VP-1601",
+              "color": "",
+              "problem": "held: MULTIPLE_MAIN (2 Main / 0 Gallery_01); fix: keep exactly one Main photo for VP-1601 and correct the others manually; existing files are not changed"
+            }
+          ]
+        },
+        "image_processing_legacy": {
+          "decision": "process_with_current_legacy_behavior",
+          "exit_code": 0,
+          "new_images_written": ["VP-1601/VP-1601_Red_Main.webp"],
+          "manifest_entries_added": 1,
+          "existing_manifest_entries_preserved": true,
+          "count_holds_applied": false
+        },
+        "import_builder_default": {
+          "decision": "hold",
+          "exit_code": 1,
+          "parent_row": false,
+          "variation_skus": [],
+          "warnings": [
+            {
+              "code": "HELD_IMAGE_LAYOUT",
+              "reason_code": "MULTIPLE_MAIN",
+              "sku": "VP-1601",
+              "message": "HELD VP-1601: MULTIPLE_MAIN (2 Main / 0 Gallery_01); fix: keep exactly one Main photo for VP-1601 and correct the others manually; existing files are not changed"
+            }
+          ],
+          "workbook_still_written": true
+        },
+        "import_builder_legacy": {
+          "decision": "emit_with_current_legacy_behavior",
+          "exit_code": 0,
+          "parent_row": true,
+          "variation_skus": ["VP-1601-blue", "VP-1601-red"],
+          "count_holds_applied": false,
+          "auto_selection": "first_natural_sorted_featured_else_first_gallery"
+        },
+        "product_import_strict": {
+          "decision": "hold",
+          "status": "Held",
+          "reason_codes": ["MULTIPLE_MAIN"],
+          "partial_writes": false
+        }
+      }
+    }
+  ]
+}

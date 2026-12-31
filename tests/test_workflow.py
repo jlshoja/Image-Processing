@@ -52,6 +52,10 @@ def workspace(tmp_path, config):
     ws.append(["قرمز", "Red", "#FF0000"])
     wb.save(cmap)
 
+    # Stage B D-007: these legacy-behavior tests (products without a Main,
+    # duplicate Main suffixing, ...) run under the explicit legacy opt-in;
+    # the new default main-gallery-count-v1 holds are covered in
+    # tests/test_stage_b.py.
     cfg = config.with_paths(
         ai_edited_dir=str(ai_edited),
         final_dir=str(site),
@@ -59,7 +63,7 @@ def workspace(tmp_path, config):
         color_map=str(cmap),
         color_report=str(tmp_path / "color.xlsx"),
         manifest=str(tmp_path / "manifest.json"),
-    )
+    ).with_sections(image_policy={"mode": "legacy"})
     return tmp_path, cfg
 
 

@@ -1,0 +1,196 @@
+{
+  "schema_id": "color-vectors.v1",
+  "contract_version": "1.1",
+  "provenance": {
+    "method": "derived_from_code_reading",
+    "executed": false,
+    "derived_on": "2026-12-31",
+    "statement": "All expected values were derived by reading the implementation source. No project code, tests, CLI, or network calls were executed while producing these vectors."
+  },
+  "projects": [
+    "Color_Import",
+    "Image Processing",
+    "Import bulider",
+    "Product Import to Luxbaz"
+  ],
+  "source_references": {
+    "Color_Import": "Color_Import/color_importer/app/utils/text_utils.py:12-37 (normalize_name)",
+    "Image Processing": "Image Processing/image_processor/text.py:9-27 (norm_text), 43-48 (slug); naming.py:22-27 (overrides)",
+    "Import bulider": "Import bulider/luxbaz_import_builder/text.py:5-28 (normalize, color_key); colors.py:11-19 (overrides), 96-109 (slugify, filename_color_token)",
+    "Product Import to Luxbaz": "Product Import to Luxbaz/src/color_mapping.py:55-60 (overrides), 62-138 (normalize_persian, _normalize_filename_slug, color_slug)"
+  },
+  "notes": [
+    "persian_comparison_vectors exercise each project's current Persian color lookup key function.",
+    "filename_slug_vectors exercise each project's current English filename slug function; Color_Import has no slug function and expects null.",
+    "filename_override_vectors record the exact mapped token value held by each project's override table before any later slug lowercasing; Product Import applies this override at the start of color_slug.",
+    "family_default_vectors record D-002: each project keeps its current Nescafe family mapping; final choice is deferred."
+  ],
+  "persian_comparison_vectors": [
+    {
+      "id": "COL-001",
+      "description": "ZWNJ half-space: space-preserving keys keep one space; Product Import removes all whitespace.",
+      "input": "نسکافه‌ای",
+      "expected": {
+        "Color_Import": "نسکافه ای",
+        "Image Processing": "نسکافه ای",
+        "Import bulider": "نسکافه ای",
+        "Product Import to Luxbaz": "نسکافهای"
+      }
+    },
+    {
+      "id": "COL-002",
+      "description": "Arabic kaf and yeh unify to Persian forms in all four implementations.",
+      "input": "خاكي",
+      "expected": {
+        "Color_Import": "خاکی",
+        "Image Processing": "خاکی",
+        "Import bulider": "خاکی",
+        "Product Import to Luxbaz": "خاکی"
+      }
+    },
+    {
+      "id": "COL-003",
+      "description": "Leading/trailing spaces trim; Image Processing additionally maps alef-madda to bare alef.",
+      "input": "  آبی  ",
+      "expected": {
+        "Color_Import": "آبی",
+        "Image Processing": "ابی",
+        "Import bulider": "آبی",
+        "Product Import to Luxbaz": "آبی"
+      }
+    },
+    {
+      "id": "COL-004",
+      "description": "ASCII hyphen: Image/Builder color_key turn it into a space; Color Import and Product Import keep it; Image also maps alef-madda.",
+      "input": "آبی-روشن",
+      "expected": {
+        "Color_Import": "آبی-روشن",
+        "Image Processing": "ابی روشن",
+        "Import bulider": "آبی روشن",
+        "Product Import to Luxbaz": "آبی-روشن"
+      }
+    },
+    {
+      "id": "COL-005",
+      "description": "Persian digit 2: only Builder translate digits to ASCII in the lookup key.",
+      "input": "خاکی ۲",
+      "expected": {
+        "Color_Import": "خاکی ۲",
+        "Image Processing": "خاکی ۲",
+        "Import bulider": "خاکی 2",
+        "Product Import to Luxbaz": "خاکی ۲"
+      }
+    },
+    {
+      "id": "COL-006",
+      "description": "Latin case/spacing/accents: Color/Image casefold and keep one space; Builder color_key preserves case; Product Import removes all whitespace.",
+      "input": "Café au Lait",
+      "expected": {
+        "Color_Import": "café au lait",
+        "Image Processing": "café au lait",
+        "Import bulider": "Café au Lait",
+        "Product Import to Luxbaz": "CaféauLait"
+      }
+    },
+    {
+      "id": "COL-007",
+      "description": "Tatweel U+0640 is removed by Color Import and Product Import, preserved by Image and Builder.",
+      "input": "قهـوه",
+      "expected": {
+        "Color_Import": "قهوه",
+        "Image Processing": "قهـوه",
+        "Import bulider": "قهـوه",
+        "Product Import to Luxbaz": "قهوه"
+      }
+    },
+    {
+      "id": "COL-008",
+      "description": "HTML entity: only Color Import unescapes; Image also maps alef-madda; Product Import removes all whitespace.",
+      "input": "آبی &amp; سفید",
+      "expected": {
+        "Color_Import": "آبی & سفید",
+        "Image Processing": "ابی &amp; سفید",
+        "Import bulider": "آبی &amp; سفید",
+        "Product Import to Luxbaz": "آبی&amp;سفید"
+      }
+    }
+  ],
+  "filename_slug_vectors": [
+    {
+      "id": "SLUG-001",
+      "description": "Ampersand handling: Image and Builder expand to ' and '; Product Import drops it as a separator.",
+      "input": "Navy Blue & Cream",
+      "expected": {
+        "Color_Import": null,
+        "Image Processing": "navy-blue-and-cream",
+        "Import bulider": "navy-blue-and-cream",
+        "Product Import to Luxbaz": "navy-blue-cream"
+      }
+    },
+    {
+      "id": "SLUG-002",
+      "description": "Accent folding, case, repeated spaces and trimming.",
+      "input": "  Café   au Lait  ",
+      "expected": {
+        "Color_Import": null,
+        "Image Processing": "cafe-au-lait",
+        "Import bulider": "cafe-au-lait",
+        "Product Import to Luxbaz": "cafe-au-lait"
+      }
+    },
+    {
+      "id": "SLUG-003",
+      "description": "Plain ASCII color name.",
+      "input": "Nescafe",
+      "expected": {
+        "Color_Import": null,
+        "Image Processing": "nescafe",
+        "Import bulider": "nescafe",
+        "Product Import to Luxbaz": "nescafe"
+      }
+    },
+    {
+      "id": "SLUG-004",
+      "description": "Non-ASCII-only input: Image/Builder return empty; Product Import keeps lowercased Persian via its fallback.",
+      "input": "نسکافه",
+      "expected": {
+        "Color_Import": null,
+        "Image Processing": "",
+        "Import bulider": "",
+        "Product Import to Luxbaz": "نسکافه"
+      }
+    }
+  ],
+  "filename_override_vectors": [
+    {
+      "id": "OVR-001",
+      "display_label": "Café au Lait (Nescafé)",
+      "expected_mapped_token": {
+        "Image Processing": "Nescafe",
+        "Import bulider": "Nescafe",
+        "Product Import to Luxbaz": "Nescafe"
+      }
+    },
+    {
+      "id": "OVR-002",
+      "display_label": "Dark Café au Lait (Nescafé)",
+      "expected_mapped_token": {
+        "Image Processing": "Dark_Nescafe",
+        "Import bulider": "Dark_Nescafe",
+        "Product Import to Luxbaz": "Dark_Nescafe"
+      }
+    }
+  ],
+  "family_default_vectors": [
+    {
+      "id": "FAM-001",
+      "input_display_or_key": "Nescafe",
+      "note": "D-002 keeps both current family behaviors until image review; not a normalization target decision.",
+      "expected": {
+        "Image Processing": "coffee",
+        "Import bulider": "cafe-au-lait",
+        "Product Import to Luxbaz": null
+      }
+    }
+  ]
+}

@@ -14,6 +14,8 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SETTINGS_NAME = "settings.json"
+IMAGE_POLICY_MODES = ("main-gallery-count-v1", "legacy")
+DEFAULT_IMAGE_POLICY_MODE = "main-gallery-count-v1"
 REQUIRED_SECTIONS = (
     "paths",
     "files",
@@ -97,6 +99,12 @@ class Config:
         settings["paths"] = paths
         return replace(self, settings=settings)
 
+    def with_sections(self, **sections: dict) -> "Config":
+        """Return a copy with whole settings sections replaced (additive helper)."""
+        settings = dict(self.settings)
+        settings.update(sections)
+        return replace(self, settings=settings)
+
     def path(self, key: str) -> Path:
         return resolve_path(self.base_dir, self.settings["paths"][key])
 
@@ -177,3 +185,29 @@ class Config:
     @property
     def color_matching(self) -> dict:
         return self.settings.get("color_matching", {})
+
+    @property
+    def allow_fuzzy_match(self) -> bool:
+        """Fuzzy workbook lookup is explicit opt-in only (default False)."""
+        return self.settings.get("paths", {}).get("allow_fuzzy_match") is True
+
+    @property
+    def image_policy_mode(self) -> str:
+        """``main-gallery-count-v1`` by default; ``legacy`` is opt-in rollback.
+
+        An unknown value is a configuration error raised before processing.
+        """
+        section = self.settings.get("image_policy") or {}
+        mode = section.get("mode", DEFAULT_IMAGE_POLICY_MODE)
+        if mode not in IMAGE_POLICY_MODES:
+            raise SystemExit(
+                f"unknown image_policy.mode: {mode!r} "
+                f"(allowed: {', '.join(IMAGE_POLICY_MODES)}); nothing was processed"
+            )
+        return mode
+
+    @property
+    def color_name_overrides(self) -> dict:
+        """Configured filename label overrides (may be empty; defaults apply)."""
+        overrides = self.settings.get("files", {}).get("color_name_overrides") or {}
+        return {str(k): str(v) for k, v in overrides.items()}

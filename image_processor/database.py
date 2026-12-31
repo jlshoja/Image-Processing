@@ -18,10 +18,14 @@ def _norm_name(text: str) -> str:
     return re.sub(r"[\s_\-]+", "", text).casefold()
 
 
-def locate_file(path: Path) -> tuple[Path | None, list[Path]]:
-    """Find an input workbook, tolerating small differences in the file name.
+def locate_file(
+    path: Path, allow_fuzzy_match: bool = False
+) -> tuple[Path | None, list[Path]]:
+    """Find an input workbook by its exact configured path.
 
-    Returns (found file or None, Excel files in the same folder).
+    Fuzzy name matching (small differences in the file name) runs only when
+    ``allow_fuzzy_match`` is explicitly true. Returns (found file or None,
+    Excel files in the same folder).
     """
     if path.is_file():
         return path, []
@@ -31,6 +35,8 @@ def locate_file(path: Path) -> tuple[Path | None, list[Path]]:
     candidates = [
         p for p in sorted(folder.glob("*.xls*")) if not p.name.startswith("~$")
     ]
+    if not allow_fuzzy_match:
+        return None, candidates
     want = _norm_name(path.stem)
     exact = [p for p in candidates if _norm_name(p.stem) == want]
     if len(exact) == 1:
@@ -45,7 +51,7 @@ def require_inputs(config: Config) -> Config:
     """Stop before touching any image if the database or color map is missing."""
     for label, key in (("product database", "product_db"), ("color mapping", "color_map")):
         path = config.path(key)
-        found, candidates = locate_file(path)
+        found, candidates = locate_file(path, config.allow_fuzzy_match)
         if found is None:
             lines = [f"{label} not found: {path}"]
             if candidates:
@@ -56,7 +62,10 @@ def require_inputs(config: Config) -> Config:
             )
             raise SystemExit("\n".join(lines))
         if found != path:
-            logger.info(f"{label}: using '{found.name}' (configured: '{path.name}')")
+            logger.warning(
+                f"warning: {label}: fuzzy match (paths.allow_fuzzy_match=true): "
+                f"using '{found.name}' (configured: '{path.name}')"
+            )
             config = config.with_paths(**{key: str(found)})
     return config
 
@@ -69,11 +78,16 @@ def _sheet(workbook, cfg: dict):
 
 
 def _column_index(header_values, target: str | None, fallback: int) -> int:
+    """Header-first column lookup; 1-based ``fallback`` only if header absent."""
     if target:
         wanted = norm_text(target)
         for i, value in enumerate(header_values or ()):
             if value and norm_text(value) == wanted:
                 return i
+        logger.warning(
+            f"warning: header {target!r} not found in workbook header row; "
+            f"using fallback column {fallback}"
+        )
     return fallback - 1
 
 

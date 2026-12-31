@@ -5,14 +5,19 @@ import openpyxl
 from image_processor.database import load_color_entries, load_database, locate_file
 
 
-def test_locate_file_tolerates_small_name_differences(tmp_path):
+def test_locate_file_tolerates_small_name_differences_only_when_opted_in(tmp_path):
+    # Stage B I1: fuzzy matching is explicit opt-in; default is exact only.
     real = tmp_path / "Product Database - filled.xlsx"
     real.write_bytes(b"")
-    found, _ = locate_file(tmp_path / "Product Database .xlsx")
+    found, candidates = locate_file(tmp_path / "Product Database .xlsx")
+    assert found is None and candidates == [real]
+    found, _ = locate_file(tmp_path / "Product Database .xlsx", allow_fuzzy_match=True)
     assert found == real
     other = tmp_path / "Product Database v2.xlsx"
     other.write_bytes(b"")
-    found, candidates = locate_file(tmp_path / "Product Database .xlsx")
+    found, candidates = locate_file(
+        tmp_path / "Product Database .xlsx", allow_fuzzy_match=True
+    )
     assert found is None and len(candidates) == 2  # ambiguous: list them, don't guess
 
 
