@@ -21,11 +21,28 @@ IMAGE_POLICY_MODES = (
     "variation-image-v1",
 )
 DEFAULT_IMAGE_POLICY_MODE = "main-gallery-count-v1"
-REQUIRED_SECTIONS = (
-    "paths",
-    "files",
-    "encoding",
-)
+REQUIRED_SECTIONS = ()
+# A minimal store settings file may omit whole sections and individual
+# path/encoding keys; these defaults fill only what is absent, so a
+# missing optional field is never an error by itself.
+DEFAULT_PATHS = {
+    "source_dir": "data/input/originals",
+    "converted_dir": "data/output/ai-upload",
+    "ai_edited_dir": "data/input/ai-edited",
+    "final_dir": "data/output/site-ready",
+    "color_report": "data/reports/color-report.xlsx",
+    "manifest": "data/reports/manifest.json",
+    "product_db": "../Common Data/Product Database.xlsx",
+    "color_map": "../Common Data/color_mapping.xlsx",
+}
+DEFAULT_ENCODING = {
+    "max_bytes": 102400,
+    "quality_start": 88,
+    "quality_floor": 30,
+    "method": 4,
+    "convert_max_side": 1600,
+    "blur_radii": [0.8, 1.1, 1.4, 1.7],
+}
 # Sections only the legacy Luxbaz color workflow consumes.  A generic
 # profile (Stage C / C8) must not have to carry Luxbaz color rules in
 # its settings just to convert and bind images; the Luxbaz path checks
@@ -61,16 +78,22 @@ def load_settings(path: Path) -> dict:
     """Load settings.json, then merge settings.local.json on top when present."""
     path = Path(path)
     if not path.exists():
-        raise SystemExit(f"settings file not found: {path}")
+        raise SystemExit("خطا: فایل تنظیمات پیدا نشد؛ هیچ عکسی پردازش نشد. "
+                         f"(settings file not found: {path})")
     with path.open(encoding="utf-8") as fh:
         data = json.load(fh)
     local = path.with_name("settings.local.json")
     if local.exists():
         with local.open(encoding="utf-8") as fh:
             deep_merge(data, json.load(fh))
-    for section in REQUIRED_SECTIONS:
-        if section not in data:
-            raise SystemExit(f"settings file is missing the '{section}' section: {path}")
+    if not isinstance(data, dict):
+        raise SystemExit(
+            "خطا: فایل تنظیمات درست نیست؛ هیچ عکسی پردازش نشد. "
+            f"(settings file is not a JSON object: {path})"
+        )
+    for section in ("paths", "files", "encoding"):
+        if not isinstance(data.get(section), dict):
+            data[section] = {}
     for section in LEGACY_COLOR_SECTIONS:
         data.setdefault(section, {})
     return data
@@ -112,7 +135,7 @@ class Config:
 
     def with_paths(self, **overrides: str | Path) -> "Config":
         """Return a copy with selected ``paths`` entries overridden."""
-        paths = dict(self.settings["paths"])
+        paths = dict(self.settings.get("paths") or {})
         paths.update({key: str(value) for key, value in overrides.items()})
         settings = dict(self.settings)
         settings["paths"] = paths
@@ -131,7 +154,13 @@ class Config:
         return replace(self, settings=settings)
 
     def path(self, key: str) -> Path:
-        return resolve_path(self.base_dir, self.settings["paths"][key])
+        value = (self.settings.get("paths") or {}).get(key) or DEFAULT_PATHS.get(key)
+        if not value:
+            raise SystemExit(
+                "خطا: مسیر لازم در تنظیمات نیست؛ هیچ عکسی پردازش نشد. "
+                f"(settings paths.{key} is required)"
+            )
+        return resolve_path(self.base_dir, value)
 
     # --- resolved locations ---------------------------------------------------
     @property
@@ -176,7 +205,9 @@ class Config:
 
     @property
     def encoding(self) -> dict:
-        return self.settings["encoding"]
+        merged = dict(DEFAULT_ENCODING)
+        merged.update(self.settings.get("encoding") or {})
+        return merged
 
     @property
     def database(self) -> dict:
@@ -217,7 +248,7 @@ class Config:
     @property
     def allow_fuzzy_match(self) -> bool:
         """Fuzzy workbook lookup is explicit opt-in only (default False)."""
-        return self.settings.get("paths", {}).get("allow_fuzzy_match") is True
+        return (self.settings.get("paths") or {}).get("allow_fuzzy_match") is True
 
     @property
     def image_policy_mode(self) -> str:
@@ -258,5 +289,5 @@ class Config:
     @property
     def color_name_overrides(self) -> dict:
         """Configured filename label overrides (may be empty; defaults apply)."""
-        overrides = self.settings.get("files", {}).get("color_name_overrides") or {}
+        overrides = (self.settings.get("files") or {}).get("color_name_overrides") or {}
         return {str(k): str(v) for k, v in overrides.items()}

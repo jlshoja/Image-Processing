@@ -53,7 +53,11 @@ def require_inputs(config: Config) -> Config:
         path = config.path(key)
         found, candidates = locate_file(path, config.allow_fuzzy_match)
         if found is None:
-            lines = [f"{label} not found: {path}"]
+            lines = [
+                "خطا: فایل اکسل پیدا نشد؛ هیچ عکسی پردازش نشد. مسیر فایل "
+                "را در تنظیمات درست کنید و دوباره اجرا کنید.",
+                f"{label} not found: {path}",
+            ]
             if candidates:
                 lines.append("Excel files in that folder:")
                 lines += [f"  {p.name}" for p in candidates]
@@ -74,7 +78,30 @@ def _sheet(workbook, cfg: dict):
     name = cfg.get("sheet")
     if name in (None, ""):
         return workbook[workbook.sheetnames[0]]
-    return workbook[name]
+    if name in workbook.sheetnames:
+        return workbook[name]
+    if len(workbook.sheetnames) == 1:
+        # Minimal workbook: the named sheet is absent but there is only
+        # one sheet to read, so a missing optional sheet name is no error.
+        logger.warning(
+            f"warning: sheet {name!r} not found; using the only sheet "
+            f"{workbook.sheetnames[0]!r}"
+        )
+        return workbook[workbook.sheetnames[0]]
+    raise SystemExit(
+        "خطا: شیت خواسته‌شده در فایل اکسل پیدا نشد؛ هیچ عکسی پردازش "
+        f"نشد. نام شیت را درست کنید و دوباره اجرا کنید. "
+        f"(sheet {name!r} not found; sheets: {', '.join(workbook.sheetnames)})"
+    )
+
+
+def _cfg_int(cfg: dict, key: str, default: int) -> int:
+    """Optional integer config key (header row / fallback column)."""
+    try:
+        value = int(cfg.get(key) or default)
+    except (TypeError, ValueError):
+        return default
+    return value if value >= 1 else default
 
 
 def _column_index(header_values, target: str | None, fallback: int) -> int:
@@ -100,19 +127,19 @@ def load_color_map(config: Config) -> dict[str, str]:
     wb = openpyxl.load_workbook(color_map_path, read_only=True, data_only=True)
     try:
         ws = _sheet(wb, cfg)
-        header_row = cfg["header_row"]
+        header_row = _cfg_int(cfg, "header_row", 1)
         header = list(
             ws.iter_rows(min_row=header_row, max_row=header_row, values_only=True)
         )
         persian_col = _column_index(
             header[0] if header else (),
             cfg.get("persian_header"),
-            cfg["persian_column"],
+            _cfg_int(cfg, "persian_column", 1),
         )
         english_col = _column_index(
             header[0] if header else (),
             cfg.get("english_header"),
-            cfg["english_column"],
+            _cfg_int(cfg, "english_column", 2),
         )
         mapping = {}
         for row in ws.iter_rows(min_row=header_row + 1, values_only=True):
@@ -140,19 +167,19 @@ def load_color_entries(config: Config) -> list[tuple[str, str]]:
     wb = openpyxl.load_workbook(color_map_path, read_only=True, data_only=True)
     try:
         ws = _sheet(wb, cfg)
-        header_row = cfg["header_row"]
+        header_row = _cfg_int(cfg, "header_row", 1)
         header = list(
             ws.iter_rows(min_row=header_row, max_row=header_row, values_only=True)
         )
         persian_col = _column_index(
             header[0] if header else (),
             cfg.get("persian_header"),
-            cfg["persian_column"],
+            _cfg_int(cfg, "persian_column", 1),
         )
         english_col = _column_index(
             header[0] if header else (),
             cfg.get("english_header"),
-            cfg["english_column"],
+            _cfg_int(cfg, "english_column", 2),
         )
         entries: list[tuple[str, str]] = []
         for row in ws.iter_rows(min_row=header_row + 1, values_only=True):
@@ -206,19 +233,19 @@ def product_rows(config: Config):
     wb = openpyxl.load_workbook(product_db, read_only=True, data_only=True)
     try:
         ws = _sheet(wb, cfg)
-        header_row = cfg["header_row"]
+        header_row = _cfg_int(cfg, "header_row", 1)
         header = list(
             ws.iter_rows(min_row=header_row, max_row=header_row, values_only=True)
         )
         code_col = _column_index(
             header[0] if header else (),
             cfg.get("code_header"),
-            cfg["code_column"],
+            _cfg_int(cfg, "code_column", 1),
         )
         color_col = _column_index(
             header[0] if header else (),
             cfg.get("color_header"),
-            cfg["color_column"],
+            _cfg_int(cfg, "color_column", 14),
         )
         for row in ws.iter_rows(min_row=header_row + 1, values_only=True):
             code = row[code_col] if len(row) > code_col else None

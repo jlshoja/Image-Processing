@@ -74,8 +74,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         if exit_code:
             logger.warning(
-                "\nDone with held product(s): see the missing sheet of "
-                f"{config.color_report_path}."
+                "\nنگه داشته شود: محصول‌های دارای ردیف held در شیت "
+                "missing گزارش، قبل از ایمپورت ساخته نشوند؛ عکس را "
+                "درست کنید و دوباره اجرا کنید. "
+                f"(held product(s): see {config.color_report_path})"
             )
         else:
             logger.info(

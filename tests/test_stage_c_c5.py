@@ -99,7 +99,10 @@ def test_variation_profile_rejects_incomplete_binding(tmp_path, config):
     ai_edited, site, cfg = _cfg(tmp_path, config, "example_shoes")
     _image(ai_edited / "SH2" / "front.png")  # colour missing: no guessing
     _image(ai_edited / "SH2" / "black front.png")
-    assert process(find_ai_edited_sources(cfg), cfg) == 0
+    # Declared-but-unbindable image: the product is held (exit 1, held
+    # report row) so it is not built incomplete; the healthy image is
+    # still written so a rerun only completes what is left.
+    assert process(find_ai_edited_sources(cfg), cfg) == 1
     names = sorted(p.name for p in (site / "SH2").iterdir())
     assert names == ["SH2_Black_Front.webp"]
     # The arbitrary-combination capability itself is unchanged: a

@@ -57,7 +57,11 @@ _VIEW_LABEL_KEYS = {"label", "role", "view"}
 
 
 def _fail(message: str) -> None:
-    raise SystemExit(f"image profile error: {message}; nothing was processed")
+    raise SystemExit(
+        "خطا در تنظیمات فروشگاه؛ هیچ عکسی پردازش نشد. تنظیمات را درست "
+        f"کنید و دوباره اجرا کنید. (image profile error: {message}; "
+        "nothing was processed)"
+    )
 
 
 def normalize_label(value: str) -> str:
@@ -184,7 +188,16 @@ class ImageProfile:
     def render_template(self, template: str, values: dict) -> str:
         def replace(match: re.Match) -> str:
             return str(values.get(match.group(1), ""))
-        rendered = _PLACEHOLDER_RE.sub(replace, template)
+        # Optional segment, e.g. {sku}_{color}[_{view}]: dropped whole
+        # when its placeholder is empty, kept (without brackets) otherwise.
+        def bracket(match: re.Match) -> str:
+            inner = match.group(1)
+            names = _PLACEHOLDER_RE.findall(inner)
+            if names and all(not str(values.get(n, "")) for n in names):
+                return ""
+            return _PLACEHOLDER_RE.sub(replace, inner)
+        rendered = re.sub(r"\[([^\[\]]*)\]", bracket, template)
+        rendered = _PLACEHOLDER_RE.sub(replace, rendered)
         rendered = re.sub(r"_{2,}", "_", rendered)
         return rendered.strip("_- ")
 
@@ -296,7 +309,10 @@ def profile_from_bundle(bundle: dict, *, source: str = "profile") -> ImageProfil
     template = str(images.get("filename_template") or "")
     if not template:
         _fail(f"{source} catalog.images.filename_template is required")
-    selector = tuple(str(a) for a in images.get("binding_selector") or ())
+    raw_selector = images.get("binding_selector") or ()
+    if isinstance(raw_selector, str):
+        raw_selector = (raw_selector,)
+    selector = tuple(str(a) for a in raw_selector)
     if policy == "variation-image-v1" and not selector:
         _fail(f"{source}: variation-image-v1 requires binding_selector")
     allowed_placeholders = {"sku", "role", "view", "index", *selector}
@@ -308,9 +324,15 @@ def profile_from_bundle(bundle: dict, *, source: str = "profile") -> ImageProfil
         _fail(f"{source}: filename_template placeholder(s) not in "
               f"binding_selector: {', '.join(unknown)}")
 
-    required = {str(r) for r in images.get("required") or ()}
+    raw_required = images.get("required") or ()
+    if isinstance(raw_required, str):
+        raw_required = (raw_required,)
+    required = {str(r) for r in raw_required}
     roles = []
-    for entry in images.get("roles") or ():
+    raw_roles = images.get("roles") or ()
+    if isinstance(raw_roles, dict):
+        raw_roles = (raw_roles,)
+    for entry in raw_roles:
         if not isinstance(entry, dict) or not entry.get("role"):
             _fail(f"{source}: each images.roles entry needs a role")
         _check_keys(entry, _ROLE_KEYS, f"{source} images.roles")
@@ -328,7 +350,10 @@ def profile_from_bundle(bundle: dict, *, source: str = "profile") -> ImageProfil
         roles.append(RoleRule(role, 1, None))
 
     view_labels = []
-    for entry in images.get("view_labels") or ():
+    raw_view_labels = images.get("view_labels") or ()
+    if isinstance(raw_view_labels, dict):
+        raw_view_labels = (raw_view_labels,)
+    for entry in raw_view_labels:
         if not isinstance(entry, dict) or not entry.get("label"):
             _fail(f"{source}: each images.view_labels entry needs a label")
         _check_keys(entry, _VIEW_LABEL_KEYS, f"{source} images.view_labels")
@@ -338,7 +363,8 @@ def profile_from_bundle(bundle: dict, *, source: str = "profile") -> ImageProfil
     if not isinstance(attribute_values, dict):
         _fail(f"{source}: images.attribute_values must be an object")
     for attr in selector:
-        if policy == "variation-image-v1" and not attribute_values.get(attr):
+        if policy in ("variation-image-v1", "generic-gallery-v1") \
+                and not attribute_values.get(attr):
             _fail(f"{source}: attribute_values[{attr!r}] is required so "
                   "input labels can be matched without guessing")
 

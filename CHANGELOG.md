@@ -1,5 +1,40 @@
 # Changelog
 
+## Unreleased — 2026-12-31 — minimal model / declared-image holds
+
+- Backup first: `backups/product-image-processor-before-minimal-model-20261231`
+  (47 files; no secrets, `.git`, caches, image data or outputs). No file
+  on the PC had been changed before the backup.
+- A product with no declared image (absent/empty folder, or no
+  `ai-edited` folder) passes without error and is built without an
+  image downstream; only a policy-required image (role `min`, Luxbaz
+  `Main`) errors when undeclared, and absent optional images never hold.
+- A declared image that is missing, corrupt or unbindable to its
+  variation combination now gets a clear `held:` report row (simple
+  Persian for the operator) and exit code 1 for that product, while
+  other products continue and healthy outputs stay; a rerun completes
+  only what is left (corrupt/deleted outputs regenerate from their
+  source, healthy outputs are never rewritten, a `--reprocess` failure
+  keeps the previous healthy output/entry without a hold).
+  Manifest-declared images with source and output both gone stay
+  declared and held on every rerun instead of being silently dropped.
+- Manifest and report are written atomically; a corrupt/truncated
+  manifest stops before processing with a simple Persian error and is
+  left untouched. Report write failure now returns exit code 1.
+- Missing optional fields are not errors: minimal Excel without a
+  color column/cell, partial `database`/`color_map` config, sheet-name
+  fallback for single-sheet workbooks, absent settings
+  sections/path/encoding keys (defaults), absent profile optional
+  fields (single-string selector, `[...]` template segments), and
+  legacy manifest entries without role/binding/profile fields.
+  A declared `binding_selector` without `attribute_values` is now a
+  clear configuration error for both generic policies.
+- Fresh-store profiles verified with synthetic data: mobile
+  model+capacity and bag color bind each variation image to its own
+  combination without needing another category's attribute.
+- 17 new tests (`tests/test_declared_images.py`); one C5 expectation
+  updated to the declared-image hold rule: 170 tests in total.
+
 ## Unreleased — 2026-12-31 — run.bat profile-selection menu
 
 - `run.bat` keeps the legacy main menu (1 convert, 2 process, 3 exit);

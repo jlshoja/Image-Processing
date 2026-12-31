@@ -13,6 +13,15 @@ an arbitrary variation combination, and add ``profile_id`` / ``image_policy``
 / ``role`` / ``binding`` to the manifest additively (old consumers ignore
 the new fields).  The generic WebP conversion is unchanged.
 
+Declared-image rule: a product with no declared image passes this stage
+without error (it is built without an image downstream); a declared
+image that is missing, corrupt or cannot be bound to its variation
+combination gets a clear ``held:`` report row (simple Persian for the
+operator) and exit code 1 for that product, while other products
+continue and healthy outputs already written stay in place, so a rerun
+only completes what is left.  Only the image a store policy itself
+requires (role ``min`` / Luxbaz ``Main``) is an error when undeclared.
+
 Stage B (ECOSYSTEM_CONTRACT 1.1.1): ``process(..., reprocess=True)`` reruns
 already-recorded sources in place; the default ``main-gallery-count-v1``
 image policy preflights each product's effective layout (existing files +
@@ -50,7 +59,11 @@ logger = logging.getLogger(__name__)
 def find_ai_edited_sources(config: Config) -> list[Path]:
     ai_edited_root = config.ai_edited_dir
     if not ai_edited_root.exists():
-        raise SystemExit(f"ai-edited folder not found: {ai_edited_root}")
+        logger.info(
+            "پوشه عکس‌ها پیدا نشد؛ عکسی اعلام نشده است و مرحله عکس "
+            f"بدون خطا رد می‌شود: {ai_edited_root}"
+        )
+        return []
     supported = {ext.lower() for ext in config.files["supported_extensions"]}
     return [
         p
@@ -120,17 +133,81 @@ def _convert_to_webp(src: Path, dest: Path, config: Config) -> None:
             tmp.unlink()
 
 
+def _output_healthy(path: Path) -> bool:
+    """True only for an existing, non-empty, decodable WebP output."""
+    try:
+        if not path.is_file() or path.stat().st_size == 0:
+            return False
+        validate_webp(path)
+    except Exception:
+        return False
+    return True
+
+
+def _prior_healthy(entry, output_root: Path) -> bool:
+    return bool(
+        isinstance(entry, dict)
+        and entry.get("output")
+        and _output_healthy(output_root / str(entry["output"]))
+    )
+
+
 def _stale_keys(manifest: dict, output_root: Path) -> set[str]:
-    """Manifest keys whose recorded output no longer exists on disk."""
+    """Manifest keys whose recorded output is missing or corrupt.
+
+    A corrupt output is stale exactly like a missing one: with its
+    source still present a rerun regenerates only that image; without
+    the source it is a declared-but-missing image and is held.
+    """
     return {
         key
         for key, entry in manifest.items()
-        if not (
-            isinstance(entry, dict)
-            and entry.get("output")
-            and (output_root / entry["output"]).exists()
-        )
+        if not _prior_healthy(entry, output_root)
     }
+
+
+def _held_declared_row(sku: str, filename: str, problem: str):
+    """Clear held row: simple Persian for the operator, held: for import."""
+    return (
+        sku,
+        filename,
+        "held: نگه داشته شود — عکس اعلام‌شده پیدا نشد، خراب است یا به "
+        f"ترکیب محصول وصل نمی‌شود ({problem})؛ محصول {sku or filename} "
+        "قبل از ایمپورت ساخته نشود؛ عکس را درست کنید و دوباره اجرا کنید",
+    )
+
+
+def _declared_missing_rows(manifest, stale_keys, sources, config):
+    """Held rows for manifest-declared images whose source is gone too.
+
+    The manifest entry is kept (not silently dropped), so every rerun
+    reports the same hold until the source image is restored; restoring
+    it makes the entry stale-with-source and a rerun regenerates it.
+    """
+    present = {source_key(src, config) for src in sources}
+    rows = []
+    for key in sorted(stale_keys):
+        if key in present:
+            continue  # rerun regenerates it from the declared source
+        entry = manifest.get(key)
+        sku = _entry_sku(entry) or (
+            key.rsplit("/", 1)[0] if "/" in key else ""
+        )
+        output = entry.get("output", "") if isinstance(entry, dict) else ""
+        rows.append(_held_declared_row(
+            sku, key,
+            f"declared image missing or corrupt: source '{key}'"
+            + (f", output '{output}'" if output else ", no output recorded"),
+        ))
+    return rows
+
+
+def _healthy_records(manifest: dict, output_root: Path) -> list[dict]:
+    """Report records for healthy outputs only (never missing/corrupt)."""
+    stale = _stale_keys(manifest, output_root)
+    return manifest_records(
+        {k: v for k, v in manifest.items() if k not in stale}
+    )
 
 
 def select_pending(
@@ -164,6 +241,31 @@ def _entry_sku(entry) -> str:
 
 def _luxbaz_role(view: str) -> str:
     return {"Main": "featured", "Gallery_01": "gallery"}.get(view, "variation")
+
+
+def _entry_role_binding(entry: dict, profile: ImageProfile):
+    """Role/binding of a manifest entry, tolerating absent optional fields.
+
+    Entries written before role/binding existed carry only output/code
+    (plus maybe view/featured/color); infer from those instead of
+    treating a healthy existing image as if it were not there.
+    """
+    binding = entry.get("binding") or {}
+    attributes = dict(binding.get("attributes") or {})
+    if not attributes and entry.get("color") and "color" in profile.binding_selector:
+        attributes = {"color": str(entry["color"])}
+    role = str(entry.get("role") or "")
+    if not role:
+        view = str(entry.get("view") or "")
+        if entry.get("featured") or view == "Main":
+            role = "featured"
+        elif view == "Gallery_01":
+            role = "gallery"
+        elif attributes:
+            role = "variation"
+        else:
+            role = profile.default_role
+    return role, attributes
 
 
 def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False) -> int:
@@ -207,21 +309,28 @@ def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False)
         f"{len(pending)} new ({len(sources) - len(pending)} already in manifest)"
         + (" [reprocess]" if reprocess else "")
     )
+    declared_missing = _declared_missing_rows(
+        manifest, stale_keys, sources, config)
     if not pending:
         logger.info("process: no new images.")
-        records = manifest_records(
-            {k: v for k, v in manifest.items() if k not in stale_keys}
-        )
-        if records:
-            write_color_report(records, [], config)
-        return 0
+        records = _healthy_records(manifest, output_root)
+        report_ok = True
+        if records or declared_missing:
+            report_ok = write_color_report(records, declared_missing, config)
+        if declared_missing:
+            logger.warning(
+                "نگه داشته شود: عکس اعلام‌شده پیدا نشد یا خراب است؛ "
+                "محصول مربوطه قبل از ایمپورت ساخته نشود. جزئیات در "
+                "شیت missing گزارش است."
+            )
+        return 1 if declared_missing or not report_ok else 0
 
     total = len(pending)
     done = 0
     failed = []
-    held_rows = []
+    held_rows = list(declared_missing)
     stale_rows = []
-    held_skus: set[str] = set()
+    held_skus: set[str] = {row[0] for row in declared_missing}
     planned_stems: set[str] = set()
     groups: dict[Path, list[Path]] = {}
     for src in sorted(pending):
@@ -232,9 +341,12 @@ def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False)
         if folder == ai_edited_root:
             for src in files:
                 done += 1
-                logger.info(
-                    f"[{done}/{total}] skip (not inside a product-code folder): {src.name}"
+                problem = "not inside a product-code folder"
+                logger.warning(
+                    f"[{done}/{total}] held ({problem}): {src.name}"
                 )
+                failed.append(("", src.name, problem))
+                held_rows.append(_held_declared_row("", src.name, problem))
             continue
         items = []
         for src in files:
@@ -246,6 +358,11 @@ def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False)
                     f"{source_key(src, config)}"
                 )
                 failed.append((folder_name, src.name, parsed.problem))
+                if not _prior_healthy(
+                        manifest.get(source_key(src, config)), output_root):
+                    held_rows.append(_held_declared_row(
+                        folder_name, src.name, parsed.problem))
+                    held_skus.add(folder_name)
                 continue
             key = source_key(src, config)
             prior = manifest.get(key)
@@ -281,14 +398,12 @@ def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False)
         # Role-count preflight over manifest (same profile) + planned.
         pending_keys = {source_key(src, config) for src in files}
         effective = [
-            {
-                "role": str(entry.get("role") or ""),
-                "attributes": (entry.get("binding") or {}).get("attributes") or {},
-            }
+            dict(zip(("role", "attributes"),
+                     _entry_role_binding(entry, profile)))
             for key, entry in manifest.items()
             if key not in pending_keys and key not in stale_keys
             and isinstance(entry, dict) and entry.get("output")
-            and entry.get("profile_id") == profile.profile_id
+            and entry.get("profile_id") in (None, "", profile.profile_id)
             and _entry_sku(entry) == folder_name
         ] + [
             {"role": item["parsed"].role,
@@ -308,9 +423,6 @@ def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False)
             done += len(items)
             continue
         planned_stems |= group_planned
-        for key in list(manifest):
-            if key in stale_keys and _entry_sku(manifest[key]) == folder_name:
-                manifest.pop(key)
         for item in items:
             src, key, parsed = item["src"], item["key"], item["parsed"]
             done += 1
@@ -320,6 +432,10 @@ def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False)
                 message = f"could not convert image: {exc}"
                 logger.error(f"[{done}/{total}] ERROR {key}: {message}")
                 failed.append((folder_name, src.name, message))
+                if not _prior_healthy(manifest.get(key), output_root):
+                    held_rows.append(_held_declared_row(
+                        folder_name, src.name, message))
+                    held_skus.add(folder_name)
                 continue
             if (
                 item["prior_output"] and item["prior_output"] != item["rel"]
@@ -360,21 +476,20 @@ def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False)
                 f"[{done}/{total} {done / total * 100:.0f}%] {key} -> "
                 f"{output_root.name}/{item['dest'].relative_to(output_root)}"
             )
-    for key in list(manifest):
-        if key in stale_keys and _entry_sku(manifest[key]) not in held_skus:
-            manifest.pop(key)
     save_manifest(manifest, config)
-    records = manifest_records(manifest)
-    write_color_report(records, failed + held_rows + stale_rows, config)
+    records = _healthy_records(manifest, output_root)
+    report_ok = write_color_report(
+        records, failed + held_rows + stale_rows, config)
     logger.info(
         f"color report: {config.color_report_path.name} "
         f"({len(records)} image(s), "
         f"{len(failed) + len(held_rows) + len(stale_rows)} problem(s))"
     )
-    if held_rows:
+    if held_rows or not report_ok:
         logger.warning(
-            f"process: {len(held_rows)} product(s) held by {profile.policy}; "
-            "see the missing sheet of the color report."
+            "نگه داشته شود: محصول‌های دارای ردیف held در شیت missing "
+            "گزارش، قبل از ایمپورت ساخته نشوند؛ بقیه ادامه پیدا کردند. "
+            f"(process: {len(held_rows)} held row(s) under {profile.policy})"
         )
         return 1
     logger.info("[100%] process: all images done.")
@@ -427,14 +542,15 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
     ai_edited_root = config.ai_edited_dir
     assignment_penalty = float(config.color_detection.get("assignment_penalty", 18))
 
-    # An output deleted by hand must be produced again. Stale entries are
-    # only dropped for products that are not held (held products keep their
-    # manifest entries exactly as they are).
+    # An output deleted by hand (or corrupt) must be produced again from
+    # its declared source.  A stale entry whose source is also gone is a
+    # declared-but-missing image: it is held and its manifest entry is
+    # kept, never silently dropped.
     stale_keys = _stale_keys(manifest, output_root)
     if stale_keys and not reprocess:
         logger.info(
-            f"{len(stale_keys)} output file(s) missing on disk, "
-            "they will be processed again"
+            f"{len(stale_keys)} output file(s) missing or corrupt on disk, "
+            "they will be processed again when their source is present"
         )
 
     existing_stems = {
@@ -470,27 +586,36 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
     color_patterns = compile_color_patterns(entries)
     auto_tokens = _auto_color_tokens(entries, config)
 
+    declared_missing = _declared_missing_rows(
+        manifest, stale_keys, sources, config)
     if not pending:
         logger.info("process: no new images.")
-        records = manifest_records(
-            {k: v for k, v in manifest.items() if k not in stale_keys}
-        )
-        if records:
-            write_color_report(records, missing, config)
+        records = _healthy_records(manifest, output_root)
+        report_ok = True
+        if records or missing or declared_missing:
+            report_ok = write_color_report(
+                records, missing + declared_missing, config)
             logger.info(
                 f"color report: {config.color_report_path.name} "
-                f"({len(records)} image(s), {len(missing)} missing color(s))"
+                f"({len(records)} image(s), "
+                f"{len(missing) + len(declared_missing)} problem(s))"
             )
-        return 0
+        if declared_missing:
+            logger.warning(
+                "نگه داشته شود: عکس اعلام‌شده پیدا نشد یا خراب است؛ "
+                "محصول مربوطه قبل از ایمپورت ساخته نشود. جزئیات در "
+                "شیت missing گزارش است."
+            )
+        return 1 if declared_missing or not report_ok else 0
 
     total = len(pending)
     done = 0
     announced = set()
     no_colors = []
     failed = []
-    held_rows = []
+    held_rows = list(declared_missing)
     stale_rows = []
-    held_skus: set[str] = set()
+    held_skus: set[str] = {row[0] for row in declared_missing}
     planned_stems: set[str] = set()
     supported_exts = {
         ext.lower() for ext in config.files["supported_extensions"]
@@ -505,9 +630,12 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
         if folder == ai_edited_root:
             for src in files:
                 done += 1
-                logger.info(
-                    f"[{done}/{total}] skip (not inside a product-code folder): {src.name}"
+                problem = "not inside a product-code folder"
+                logger.warning(
+                    f"[{done}/{total}] held ({problem}): {src.name}"
                 )
+                failed.append(("", src.name, problem))
+                held_rows.append(_held_declared_row("", src.name, problem))
             continue
         code = norm_code(folder_name)
         allowed = products.get(code, [])
@@ -518,12 +646,17 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
             if allowed:
                 names = ", ".join(name for name, _ in allowed)
                 logger.info(f"colors for {folder_name} (from product list): {names}")
-            else:
-                reason = (
-                    "color list is empty"
-                    if code in products
-                    else "code not found in database"
+            elif code in products:
+                # Minimal Excel: the product is declared but carries no
+                # color list (column or cell absent).  That is not an
+                # error and not a held product; the filename/detected
+                # color is used exactly as before.
+                logger.info(
+                    f"colors for {folder_name}: no color list in the "
+                    "minimal Excel, using filename/detected color"
                 )
+            else:
+                reason = "code not found in database"
                 no_colors.append((folder_name, "", reason))
                 logger.info(f"colors for {folder_name}: {reason}, using detected color")
 
@@ -537,6 +670,11 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
                     f"{source_key(src, config)}"
                 )
                 failed.append((folder_name, src.name, parsed.problem))
+                if not _prior_healthy(
+                        manifest.get(source_key(src, config)), output_root):
+                    held_rows.append(_held_declared_row(
+                        folder_name, src.name, parsed.problem))
+                    held_skus.add(folder_name)
                 continue
             key = source_key(src, config)
             prior = manifest.get(key)
@@ -677,6 +815,7 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
                     f"{folder_name}/{p.name}"
                     for p in sorted(sku_dir.iterdir())
                     if p.is_file() and p.suffix.lower() in supported_exts
+                    and _output_healthy(p)
                 ]
                 if sku_dir.is_dir()
                 else []
@@ -685,7 +824,7 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
             manifest_outputs = [
                 (str(entry["output"]), str(entry.get("view", "")))
                 for key, entry in manifest.items()
-                if key not in pending_keys
+                if key not in pending_keys and key not in stale_keys
                 and isinstance(entry, dict)
                 and entry.get("output")
                 and _entry_sku(entry) == folder_name
@@ -708,13 +847,12 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
                             f"[{done}/{total}] ERROR {item['key']}: {item['error']}"
                         )
                         failed.append((folder_name, item["src"].name, item["error"]))
+                        if not _prior_healthy(
+                                manifest.get(item["key"]), output_root):
+                            held_rows.append(_held_declared_row(
+                                folder_name, item["src"].name, item["error"]))
                 continue
         planned_stems |= group_planned
-
-        # Not held: stale entries for this product may now be dropped.
-        for key in list(manifest):
-            if key in stale_keys and _entry_sku(manifest[key]) == folder_name:
-                manifest.pop(key)
 
         for item in items:
             src = item["src"]
@@ -723,15 +861,24 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
             if item["error"]:
                 logger.error(f"[{done}/{total}] ERROR {key}: {item['error']}")
                 failed.append((folder_name, src.name, item["error"]))
+                if not _prior_healthy(manifest.get(key), output_root):
+                    held_rows.append(_held_declared_row(
+                        folder_name, src.name, item["error"]))
+                    held_skus.add(folder_name)
                 continue
             dest = item["dest"]
             try:
                 _convert_to_webp(src, dest, config)
             except Exception as exc:
-                # A prior valid entry/output stays intact on failure.
+                # A prior valid entry/output stays intact on failure; with
+                # no healthy prior output the declared image is held.
                 message = f"could not convert image: {exc}"
                 logger.error(f"[{done}/{total}] ERROR {key}: {message}")
                 failed.append((folder_name, src.name, message))
+                if not _prior_healthy(manifest.get(key), output_root):
+                    held_rows.append(_held_declared_row(
+                        folder_name, src.name, message))
+                    held_skus.add(folder_name)
                 continue
 
             prior_output = item["prior_output"]
@@ -780,22 +927,19 @@ def process(sources: list[Path], config: Config, *, reprocess: bool = False) -> 
                 f"{output_root.name}/{dest.relative_to(output_root)}"
             )
 
-    # Drop stale entries of products that were not held this run.
-    for key in list(manifest):
-        if key in stale_keys and _entry_sku(manifest[key]) not in held_skus:
-            manifest.pop(key)
     save_manifest(manifest, config)
     missing = missing + no_colors + failed + held_rows + stale_rows
-    records = manifest_records(manifest)
-    write_color_report(records, missing, config)
+    records = _healthy_records(manifest, output_root)
+    report_ok = write_color_report(records, missing, config)
     logger.info(
         f"color report: {config.color_report_path.name} "
         f"({len(records)} image(s), {len(missing)} problem(s))"
     )
-    if held_rows:
+    if held_rows or not report_ok:
         logger.warning(
-            f"process: {len(held_rows)} product(s) held by "
-            "main-gallery-count-v1; see the missing sheet of the color report."
+            "نگه داشته شود: محصول‌های دارای ردیف held در شیت missing "
+            "گزارش، قبل از ایمپورت ساخته نشوند؛ بقیه ادامه پیدا کردند. "
+            f"(process: {len(held_rows)} held row(s))"
         )
         return 1
     logger.info("[100%] process: all images done.")

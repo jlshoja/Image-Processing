@@ -192,6 +192,38 @@ must match the product code in the product database).
   processing.
 - Writes `data/reports/color-report.xlsx` (`detected` and `missing` sheets).
 
+### Minimal model: no image vs declared-but-missing image
+
+Minimal information in one simple Excel file is the basis. A product
+with **no declared image** (no folder, an empty folder, or no
+`ai-edited` folder at all) passes this stage **without error** and is
+built without an image downstream; only an image the store's own policy
+requires (a role `min`, or Luxbaz `Main`) is an error when undeclared,
+and an absent optional image (e.g. `Gallery_01`, a `min: 0` role) never
+holds. A **declared** image — a presented file, or a manifest entry —
+that is missing, corrupt, or cannot be bound to its variation
+combination is different: it gets a clear `held:` row in the `missing`
+sheet (simple Persian for the operator: «نگه داشته شود … محصول قبل از
+ایمپورت ساخته نشود؛ عکس را درست کنید و دوباره اجرا کنید»), the exit
+code is `1`, other products continue, and healthy outputs already
+written stay in place. Downstream must not import any product with a
+`held:` row. Fixing the image and rerunning completes only what is
+left: healthy outputs are skipped and never rewritten, a corrupt or
+deleted output with its source present is regenerated, and a failure
+during `--reprocess` keeps the previous healthy output and manifest
+entry (warning row, no hold). A manifest-declared image whose source
+and output are both gone stays declared, so the hold repeats on every
+rerun until the source is restored. The manifest and the report are
+written atomically (temporary file, then replace), never half-written;
+a corrupt/truncated manifest stops the run before anything is
+processed, with a simple Persian error, and is left untouched.
+Missing optional input fields are not errors: a minimal Excel without
+a color column/cell, a partial `database`/`color_map` config, a
+single-sheet workbook with a different sheet name, absent
+settings sections/path/encoding keys (defaults fill in), absent
+profile optional fields, and legacy manifest entries without
+role/binding fields all work.
+
 ### Profile-driven images (Stage C / C5)
 
 The image role, filename template, input labels and named image policy come
@@ -229,6 +261,24 @@ inherits Luxbaz defaults: an unknown field, policy or template placeholder
 is a configuration error before processing. The generic WebP conversion is
 unchanged; a non-Luxbaz profile may override `images.encoding`.
 
+**New store, exact method:** copy an example profile to
+`profiles/<store>.json`, set `profile_id` to the file name, choose
+`variation-image-v1` when each image belongs to a variation combination
+or `generic-gallery-v1` for product/gallery images, list only that
+store/category's attributes in `binding_selector` (e.g. mobile
+`["model", "capacity"]`, bag `["color"]` — no other category's
+attribute is needed or consulted), enumerate every input label in
+`attribute_values` (`label -> {"value": canonical, "token": filename
+token}`) and `view_labels`, set role `min` only for images that store
+truly requires, and use a template such as
+`{sku}_{model}_{capacity}[_{view}].webp` (`[...]` drops when empty).
+Name each input file with its combination labels, e.g.
+`iphone 15 256 front.png`, inside `data/input/ai-edited/<sku>/`, then
+run `python -m image_processor process --profile <store>` (or menu
+choice 5 in `run.bat`). A generic profile consults no product database
+or color mapping, so the store's minimal Excel needs no color column
+for this stage.
+
 The manifest carries the role and binding additively — `profile_id`,
 `image_policy`, `role` (`featured` / `gallery` / `variation`) and
 `binding: {type: product|gallery|variation, sku, attributes}` (plus
@@ -238,7 +288,7 @@ are unchanged, so current consumers keep working and ignore the new fields.
 ## Tests
 
 ```bash
-python -m pytest -q   # 153 tests (145 Stage B/C + 8 run.bat menu checks)
+python -m pytest -q   # 170 tests (153 Stage B/C/run.bat + 17 declared-image/minimal-model)
 ```
 
 Current normalization/slug behavior is unchanged and is characterized by
