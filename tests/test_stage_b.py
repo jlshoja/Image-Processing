@@ -190,13 +190,18 @@ def test_legacy_mode_is_logged(tmp_path, config, caplog):
 
 # ----------------------------------------------------------------------- I1
 def test_tracked_settings_use_exact_common_data_paths_and_columns(config):
-    assert config.settings["paths"]["product_db"] == "../Common Data/Product Database.xlsx"
-    assert config.settings["paths"]["color_map"] == "../Common Data/color_mapping.xlsx"
-    assert config.settings["paths"]["allow_fuzzy_match"] is False
-    assert config.allow_fuzzy_match is False
-    assert config.settings["database"]["code_column"] == 1
-    assert config.settings["database"]["color_column"] == 14
-    assert config.image_policy_mode == "main-gallery-count-v1"
+    # Read the tracked file directly: the `config` fixture merges the
+    # operator's untracked settings.local.json, whose absolute-path
+    # overrides must not affect assertions about tracked defaults.
+    tracked = json.loads(
+        (config.base_dir / "settings.json").read_text(encoding="utf-8")
+    )
+    assert tracked["paths"]["product_db"] == "../Common Data/Product Database.xlsx"
+    assert tracked["paths"]["color_map"] == "../Common Data/color_mapping.xlsx"
+    assert tracked["paths"]["allow_fuzzy_match"] is False
+    assert tracked["database"]["code_column"] == 1
+    assert tracked["database"]["color_column"] == 14
+    assert tracked["image_policy"]["mode"] == "main-gallery-count-v1"
 
 
 def test_relative_config_paths_resolve_from_project_root(tmp_path):
