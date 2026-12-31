@@ -116,10 +116,10 @@ Rules:
 Paths live in gitignored `settings.local.json` (`settings.local.json.example` is
 the template):
 
-- `product_db`: `E:\Luxbaz\All Codes\Projects\01-New_Luxbaz_Product\Common Data\Product Database.xlsx`
+- `product_db`: `E:\Luxbaz\All Codes\Projects\woocommerce-product-import-suite\Common Data\Product Database.xlsx`
   - Sheet 1, header row 1; product code column 1 (`کد محصول`), color column 14 (`رنگ`); headers are matched first, columns 1/14 are the fallback.
   - Persian colors separated by `| , ، ; ؛` or newline; counts like `آبی ۱` ignored.
-- `color_map`: `E:\Luxbaz\All Codes\Projects\01-New_Luxbaz_Product\Common Data\color_mapping.xlsx`
+- `color_map`: `E:\Luxbaz\All Codes\Projects\woocommerce-product-import-suite\Common Data\color_mapping.xlsx`
   - Columns: `Persian`, `English`, `Color code` (74 color rows).
   - English display names are used for filenames; `Color code` is unused there.
 
@@ -215,4 +215,4 @@ Give the new chat this prompt:
 > Ask before deleting/moving any user images.
 
 Include the repository path:
-`E:\Luxbaz\All Codes\Projects\01-New_Luxbaz_Product\Image Processing`.
+`E:\Luxbaz\All Codes\Projects\woocommerce-product-import-suite\product-image-processor`.
