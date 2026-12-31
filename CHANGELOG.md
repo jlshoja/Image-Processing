@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased — 2026-12-31 — run.bat profile-selection menu
+
+- `run.bat` keeps the legacy main menu (1 convert, 2 process, 3 exit);
+  choosing process now opens a profile menu: default / legacy Luxbaz
+  (no `--profile` flag, CLI default `luxbaz_handbag`), `luxbaz_handbag`,
+  `example_shoes`, `example_accessories`, a custom profile name
+  (`profiles/<name>.json` must exist, `[A-Za-z0-9_-]` only), or back.
+- The CLI has no dry-run flag, so before writing anything the launcher
+  shows the selected profile and exact command and requires Y/N
+  confirmation; N, an invalid custom name and a missing custom profile
+  file all return to the profile menu without processing.
+- Extra arguments to `run.bat` (e.g. `--reprocess`) are forwarded to the
+  Python command; `--profile` is chosen in the menu, not passed through.
+- 8 new static menu checks (`tests/test_run_bat.py`, `pathlib` paths,
+  no shell): 153 tests in total. No Python behaviour changed.
+
 ## Unreleased — 2026-12-31 — Stage C C8: end-to-end dry scenarios
 
 - Scenario A (mobile accessories) and scenario B (shoes, colour+size

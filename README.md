@@ -91,9 +91,25 @@ the application refuses to write outputs inside an input folder.
 Run `run.bat` and choose:
 
 1. Prepare photos for AI (originals → ai-upload, WebP < 100 KB)
-2. Process AI-edited photos (ai-edited → site-ready, Persian labels + color +
-   final WebP)
+2. Process AI-edited photos (ai-edited → site-ready) — then choose a profile:
+   1. Default / legacy Luxbaz (no `--profile` flag; the CLI default is
+      `luxbaz_handbag`)
+   2. `luxbaz_handbag`
+   3. `example_shoes`
+   4. `example_accessories`
+   5. Custom profile name (`profiles/<name>.json` must exist; letters,
+      digits, `_` and `-` only)
+   6. Back to the main menu
 3. Exit
+
+The profile menu only applies to `process` (stage 1 `convert` does not use a
+profile). Before anything is written, `run.bat` shows the selected profile
+and the exact command and asks for Y/N confirmation — the CLI has no dry-run
+flag. Answering N, an invalid custom name, or a missing custom profile file
+returns to the profile menu without processing anything. Extra arguments
+given to `run.bat` are forwarded to the Python command, for example
+`run.bat --reprocess`; do not pass `--profile` that way, choose it in the
+menu instead.
 
 ### Command line
 
@@ -222,7 +238,7 @@ are unchanged, so current consumers keep working and ignore the new fields.
 ## Tests
 
 ```bash
-python -m pytest -q   # 145 tests (133 Stage B + 8 Stage C C5 + 4 Stage C C8)
+python -m pytest -q   # 153 tests (145 Stage B/C + 8 run.bat menu checks)
 ```
 
 Current normalization/slug behavior is unchanged and is characterized by
