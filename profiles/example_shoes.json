@@ -1,0 +1,43 @@
+{
+  "profile_id": "example_shoes",
+  "schema_version": "profile-bundle.v1",
+  "profile_revision": 1,
+  "catalog": {
+    "schema": "catalog-profile.v1",
+    "images": {
+      "policy": "variation-image-v1",
+      "roles": [
+        {"role": "featured", "min": 0, "max": 1},
+        {"role": "gallery", "min": 0, "max": null},
+        {"role": "variation", "min": 1, "max": null, "per_binding_max": null}
+      ],
+      "filename_template": "{sku}_{color}_{size}_{view}.webp",
+      "binding_selector": ["color", "size"],
+      "attribute_values": {
+        "color": {
+          "black": {"value": "مشکی", "token": "Black"},
+          "مشکی": {"value": "مشکی", "token": "Black"},
+          "white": {"value": "سفید", "token": "White"},
+          "سفید": {"value": "سفید", "token": "White"},
+          "red": {"value": "قرمز", "token": "Red"},
+          "قرمز": {"value": "قرمز", "token": "Red"}
+        },
+        "size": {"40": "40", "41": "41", "42": "42", "43": "43", "44": "44", "45": "45"}
+      },
+      "view_labels": [
+        {"label": "front", "role": "variation", "view": "Front"},
+        {"label": "جلو", "role": "variation", "view": "Front"},
+        {"label": "side", "role": "variation", "view": "Side"},
+        {"label": "بغل", "role": "variation", "view": "Side"},
+        {"label": "hero", "role": "featured", "view": "Hero"},
+        {"label": "gallery", "role": "gallery", "view": "Gallery"}
+      ],
+      "default_role": "variation",
+      "alt_title_templates": {
+        "alt": "{sku} {color} size {size} {view}",
+        "title": "{sku} {color} {size}"
+      },
+      "manifest_schema": "image-manifest.v1+role-binding"
+    }
+  }
+}

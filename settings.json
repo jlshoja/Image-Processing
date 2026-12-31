@@ -50,6 +50,9 @@
   "image_policy": {
     "mode": "main-gallery-count-v1"
   },
+  "image_profile": {
+    "profile_id": "luxbaz_handbag"
+  },
   "color_detection": {
     "max_side": 400,
     "alpha_threshold": 128,

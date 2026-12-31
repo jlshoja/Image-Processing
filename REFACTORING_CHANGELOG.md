@@ -177,3 +177,25 @@ commit.
   on the Stage B branch) or from the D-004 backup folder above; restore
   `settings.local.json` from the same backup if needed. Ignored `data/`
   and user files are never deleted by rollback.
+
+---
+
+# Stage C / C5 — Profile-driven images (2026-12-31)
+
+- Backup before any edit (40 files: code, tests, docs, `settings.json`;
+  no `.env`, secrets, `.git`, caches, `settings.local.json` or `data/`):
+  `StageC_Backups\image-processing-stageb-verified-before-c5-image-profiles-20261231`.
+- Image role, filename template, input labels and named policy now come
+  from `profiles/<profile_id>.json` (`catalog.images`, C1 schema 4.5),
+  selected by `--profile` or `image_profile.profile_id`; default
+  `luxbaz_handbag` keeps `main-gallery-count-v1` / `legacy` behaviour
+  exactly. New named policies: `generic-gallery-v1` and
+  `variation-image-v1` (binding to product, gallery or an arbitrary
+  variation combination). Generic WebP conversion unchanged.
+- Manifest role/binding fields are additive; existing consumers ignore
+  them. Builder/Product Import consumption is a later wave; no other
+  project and no `Common Data` was touched, and no live site contact.
+- Tests on the agent VM: **141 passed** (133 Stage B + 8 new C5 tests in
+  `tests/test_stage_c_c5.py`, `pathlib` paths for Windows). Owner re-runs
+  `python -m pytest -q` on the PC, then commits/pushes with the baseline
+  tag (exact commands in the C5 report).

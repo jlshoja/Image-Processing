@@ -1,0 +1,20 @@
+{
+  "profile_id": "luxbaz_handbag",
+  "schema_version": "profile-bundle.v1",
+  "profile_revision": 1,
+  "catalog": {
+    "schema": "catalog-profile.v1",
+    "images": {
+      "policy": "main-gallery-count-v1",
+      "roles": [
+        {"role": "featured", "min": 1, "max": 1},
+        {"role": "gallery", "min": 0, "max": 1},
+        {"role": "variation", "min": 0, "max": null}
+      ],
+      "filename_template": "{sku}_{color}[_{view}].webp",
+      "binding_selector": ["color"],
+      "default_role": "variation",
+      "manifest_schema": "image-manifest.v1+role-binding"
+    }
+  }
+}

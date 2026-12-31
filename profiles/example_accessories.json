@@ -1,0 +1,35 @@
+{
+  "profile_id": "example_accessories",
+  "schema_version": "profile-bundle.v1",
+  "profile_revision": 1,
+  "catalog": {
+    "schema": "catalog-profile.v1",
+    "images": {
+      "policy": "generic-gallery-v1",
+      "roles": [
+        {"role": "featured", "min": 0, "max": 1},
+        {"role": "gallery", "min": 0, "max": null}
+      ],
+      "filename_template": "{sku}_{model}_{view}_{index}.webp",
+      "binding_selector": ["model"],
+      "attribute_values": {
+        "model": {
+          "x100": {"value": "X100", "token": "X100"},
+          "x200": {"value": "X200", "token": "X200"}
+        }
+      },
+      "view_labels": [
+        {"label": "hero", "role": "featured", "view": "Hero"},
+        {"label": "front", "role": "gallery", "view": "Front"},
+        {"label": "back", "role": "gallery", "view": "Back"},
+        {"label": "gallery", "role": "gallery", "view": "Gallery"}
+      ],
+      "default_role": "gallery",
+      "alt_title_templates": {
+        "alt": "{sku} {model} {view}",
+        "title": "{sku} {model}"
+      },
+      "manifest_schema": "image-manifest.v1+role-binding"
+    }
+  }
+}

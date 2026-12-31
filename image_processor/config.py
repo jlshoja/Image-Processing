@@ -14,7 +14,12 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SETTINGS_NAME = "settings.json"
-IMAGE_POLICY_MODES = ("main-gallery-count-v1", "legacy")
+IMAGE_POLICY_MODES = (
+    "main-gallery-count-v1",
+    "legacy",
+    "generic-gallery-v1",
+    "variation-image-v1",
+)
 DEFAULT_IMAGE_POLICY_MODE = "main-gallery-count-v1"
 REQUIRED_SECTIONS = (
     "paths",
@@ -98,6 +103,12 @@ class Config:
         settings = dict(self.settings)
         settings["paths"] = paths
         return replace(self, settings=settings)
+
+    def with_profile(self, profile_id: str) -> "Config":
+        """Return a copy selecting a named image profile (CLI ``--profile``)."""
+        section = dict(self.settings.get("image_profile") or {})
+        section["profile_id"] = profile_id
+        return self.with_sections(image_profile=section)
 
     def with_sections(self, **sections: dict) -> "Config":
         """Return a copy with whole settings sections replaced (additive helper)."""
@@ -205,6 +216,27 @@ class Config:
                 f"(allowed: {', '.join(IMAGE_POLICY_MODES)}); nothing was processed"
             )
         return mode
+
+    @property
+    def profile_id(self) -> str:
+        """Selected image profile; Luxbaz is the legacy default."""
+        section = self.settings.get("image_profile") or {}
+        return str(section.get("profile_id") or "luxbaz_handbag")
+
+    @property
+    def image_profile(self):
+        """Validated ``catalog.images`` profile for this run (Stage C C5).
+
+        Loaded from ``profiles/<profile_id>.json``; the Luxbaz reference
+        profile falls back to its built-in definition.  Configuration
+        errors raise before any image is processed.
+        """
+        from .profile import load_image_profile
+
+        section = self.settings.get("image_profile") or {}
+        return load_image_profile(
+            self.base_dir, self.profile_id, section.get("path") or None
+        )
 
     @property
     def color_name_overrides(self) -> dict:

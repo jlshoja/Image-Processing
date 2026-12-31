@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — 2026-12-31 — Stage C C5: profile-driven images
+
+### Added
+
+- `image_processor/profile.py` and `profiles/` (`luxbaz_handbag`,
+  `example_shoes`, `example_accessories`): image role, filename template,
+  input labels (`attribute_values`, `view_labels`) and named image policy
+  come from the selected profile (`--profile <profile_id>` or
+  `image_profile.profile_id` in settings; default `luxbaz_handbag`).
+- Named policies `generic-gallery-v1` (product/gallery images, optional
+  variation binding such as model) and `variation-image-v1` (every image
+  bound to an arbitrary variation combination such as color+size), with
+  profile role counts (`min` / `max` / `per_binding_max`) enforced as
+  per-product holds. No mandatory color name and no Luxbaz `Main` rule
+  outside the Luxbaz profile; no product database or color mapping is
+  consulted for generic profiles.
+- Manifest entries additively carry `profile_id`, `image_policy`, `role`
+  and `binding` (product/gallery/variation + attributes), plus `alt_text` /
+  `title` when the profile defines templates. Existing fields and the
+  generic WebP conversion are unchanged; current consumers ignore the new
+  fields.
+- 8 new tests (`tests/test_stage_c_c5.py`, `pathlib` paths): 141 passed
+  (133 Stage B tests unchanged and green, Luxbaz behaviour unchanged).
+
 ## 3.0.0 — 2026-12-27 — Merge process + finalize and Persian filename standard
 
 ### Summary

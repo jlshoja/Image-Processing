@@ -25,7 +25,7 @@ service; it processes files placed in the configured folders.
 | `process_images.py` | Backward-compatible launcher; delegates to `image_processor.cli.main`. |
 | `image_processor/__main__.py` | Enables `python -m image_processor`. |
 | `image_processor/__init__.py` | Registers HEIF/HEIC support (`pillow-heif`) and package version. |
-| `image_processor/cli.py` | Parses `convert` / `process [--reprocess]`, loads `Config`, returns exit `1` when a product was held, configures logging, prints usage and runs the chosen workflow. |
+| `image_processor/cli.py` | Parses `convert` / `process [--reprocess] [--profile <id>]`, loads `Config`, returns exit `1` when a product was held, configures logging, prints usage and runs the chosen workflow. |
 | `image_processor/config.py` | Loads `settings.json` + merges `settings.local.json`, validates required sections, resolves all paths, provides immutable `Config` and output-safety check. |
 | `image_processor/logging_setup.py` | Configures console logging (UTF-8 safe for Persian/Arabic names on Windows). |
 | `image_processor/text.py` | Persian/Arabic normalization, digit normalization, product code normalization, slug generation, trailing count removal, featured-name detection (used by product-DB color resolution). |
@@ -38,6 +38,7 @@ service; it processes files placed in the configured folders.
 | `image_processor/report.py` | Writes the Excel color report (`detected` and `missing` sheets). |
 | `image_processor/converter.py` | Shared WebP conversion engine: quality search/blur fallback, collision-safe naming, temp-file atomic writes, `validate_webp`. Used by `convert` and by `process` for final site-ready output. |
 | `image_processor/image_policy.py` | Pure `main-gallery-count-v1` helpers: effective-layout union by output path (existing files + manifest + planned outputs), `Main`/`Gallery_01` counting, held verdict and exact held-row wording. |
+| `image_processor/profile.py` | Stage C C5 profile loading/validation (`profiles/<id>.json`, `catalog.images` subset), named policies (`main-gallery-count-v1`, `legacy`, `generic-gallery-v1`, `variation-image-v1`), profile input-label parsing, filename-template rendering, role-count violations and manifest role/binding. A fresh profile inherits no Luxbaz defaults. |
 | `image_processor/processor.py` | Merged process workflow: AI-edited source discovery, manifest resume, Persian filename parsing, filename-color priority, automatic color detection/assignment fallback, standardized naming with duplicate suffixes, WebP conversion + validation into `site-ready/`, report generation. |
 
 ## Component relationships
@@ -126,6 +127,12 @@ an explicit `Config` object rather than module-level globals.
   get no writes and one `held:` row in the report `missing` sheet; the run
   exits `1`. `--reprocess` replaces outputs in place and reports stale
   outputs instead of deleting them.
+- **Profile-driven images (Stage C C5).** `process` dispatches on the
+  selected profile: `luxbaz_handbag` runs the unchanged color workflow;
+  generic/variation profiles skip the product database and color mapping,
+  take labels/roles/template/holds from the profile, reuse the same WebP
+  conversion and manifest resume, and add `profile_id` / `image_policy` /
+  `role` / `binding` to manifest entries additively.
 - **Testability.** Unit tests cover text normalization, filename labels,
   color matching, compression, database parsing, the merged process workflow,
   WebP validation and path safety; tests use a temporary `Config` instead of

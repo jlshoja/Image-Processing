@@ -101,6 +101,7 @@ Run `run.bat` and choose:
 python -m image_processor convert
 python -m image_processor process
 python -m image_processor process --reprocess
+python -m image_processor process --profile example_shoes
 ```
 
 The backward-compatible entry point also works:
@@ -175,17 +176,58 @@ must match the product code in the product database).
   processing.
 - Writes `data/reports/color-report.xlsx` (`detected` and `missing` sheets).
 
+### Profile-driven images (Stage C / C5)
+
+The image role, filename template, input labels and named image policy come
+from the selected profile (`profiles/<profile_id>.json`, `profile-bundle.v1`,
+only `catalog.images` is consumed here). Select it with
+`python -m image_processor process --profile <profile_id>` or
+`image_profile.profile_id` in settings; the default is `luxbaz_handbag`,
+whose behaviour above is unchanged (`main-gallery-count-v1`, or `legacy` as
+the explicit rollback in `image_policy.mode`).
+
+Named policies:
+
+- `main-gallery-count-v1` / `legacy` — the current Luxbaz workflow above.
+- `generic-gallery-v1` (`profiles/example_accessories.json`) — product /
+  gallery images named by the profile template, e.g.
+  `{sku}_{model}_{view}_{index}.webp`; no color name is required and the
+  Luxbaz `Main` rule does not apply. An optional `binding_selector`
+  (here `model`) binds an image to that variation combination; without
+  attribute labels it binds to the product gallery.
+- `variation-image-v1` (`profiles/example_shoes.json`) — every image must
+  carry a label for each `binding_selector` attribute (here color + size,
+  e.g. `black 42 front.png` → `SH1_Black_42_Front.webp`); a missing label is
+  reported and skipped, never guessed.
+
+Input labels for the generic policies are defined in the profile:
+`attribute_values` maps an input label to its canonical value and filename
+token, `view_labels` maps a label to a role/view, and a bare number is the
+image index. Roles carry `min` / `max` / `per_binding_max` counts; a product
+violating its own profile's role policy is held (nothing written for it,
+exit code `1`), exactly like the Luxbaz count hold. A fresh profile never
+inherits Luxbaz defaults: an unknown field, policy or template placeholder
+is a configuration error before processing. The generic WebP conversion is
+unchanged; a non-Luxbaz profile may override `images.encoding`.
+
+The manifest carries the role and binding additively — `profile_id`,
+`image_policy`, `role` (`featured` / `gallery` / `variation`) and
+`binding: {type: product|gallery|variation, sku, attributes}` (plus
+`alt_text` / `title` when the profile defines templates). Existing fields
+are unchanged, so current consumers keep working and ignore the new fields.
+
 ## Tests
 
 ```bash
-python -m pytest -q   # 133 tests
+python -m pytest -q   # 141 tests (133 Stage B + 8 Stage C C5)
 ```
 
 Current normalization/slug behavior is unchanged and is characterized by
 the embedded contract vectors in `tests/color_vectors.json`
 (`COL`/`SLUG`/`OVR`/`FAM`) and `tests/image_policy_vectors.json`
 (`IMG-001`..`IMG-007`, default and legacy). See
-`REFACTORING_CHANGELOG.md` for the Stage B record.
+`REFACTORING_CHANGELOG.md` for the Stage B record and
+`tests/test_stage_c_c5.py` for the profile-driven image policies.
 
 ## Documentation
 

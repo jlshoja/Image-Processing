@@ -161,3 +161,43 @@ From the old pre-refactoring layout (verified with counts and SHA-256 hashes):
 `data/output/processed/` is obsolete since v3.0.0 (merged into `site-ready/`).
 Manifest entries store paths relative to the AI-edited root, so manifest stays
 valid after moving folders.
+
+## Profile-driven images (Stage C / C5)
+
+The image role, filename template, input labels and named image policy come
+from the selected profile (`profiles/<profile_id>.json`, `profile-bundle.v1`,
+only `catalog.images` is consumed here). Select it with
+`python -m image_processor process --profile <profile_id>` or
+`image_profile.profile_id` in settings; the default is `luxbaz_handbag`,
+whose behaviour above is unchanged (`main-gallery-count-v1`, or `legacy` as
+the explicit rollback in `image_policy.mode`).
+
+Named policies:
+
+- `main-gallery-count-v1` / `legacy` — the current Luxbaz workflow above.
+- `generic-gallery-v1` (`profiles/example_accessories.json`) — product /
+  gallery images named by the profile template, e.g.
+  `{sku}_{model}_{view}_{index}.webp`; no color name is required and the
+  Luxbaz `Main` rule does not apply. An optional `binding_selector`
+  (here `model`) binds an image to that variation combination; without
+  attribute labels it binds to the product gallery.
+- `variation-image-v1` (`profiles/example_shoes.json`) — every image must
+  carry a label for each `binding_selector` attribute (here color + size,
+  e.g. `black 42 front.png` → `SH1_Black_42_Front.webp`); a missing label is
+  reported and skipped, never guessed.
+
+Input labels for the generic policies are defined in the profile:
+`attribute_values` maps an input label to its canonical value and filename
+token, `view_labels` maps a label to a role/view, and a bare number is the
+image index. Roles carry `min` / `max` / `per_binding_max` counts; a product
+violating its own profile's role policy is held (nothing written for it,
+exit code `1`), exactly like the Luxbaz count hold. A fresh profile never
+inherits Luxbaz defaults: an unknown field, policy or template placeholder
+is a configuration error before processing. The generic WebP conversion is
+unchanged; a non-Luxbaz profile may override `images.encoding`.
+
+The manifest carries the role and binding additively — `profile_id`,
+`image_policy`, `role` (`featured` / `gallery` / `variation`) and
+`binding: {type: product|gallery|variation, sku, attributes}` (plus
+`alt_text` / `title` when the profile defines templates). Existing fields
+are unchanged, so current consumers keep working and ignore the new fields.
