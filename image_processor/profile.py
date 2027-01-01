@@ -261,6 +261,45 @@ class ImageProfile:
         return problems
 
 
+# Which bound photo becomes the one variation image when several views
+# of the same binding exist (front + side of one colour): Front wins,
+# then the unlabelled/Gallery_01 base photo, then Side/Back/Top; the
+# rest are gallery photos, never an ambiguity hold.
+VARIATION_VIEW_PRIORITY = {
+    "Front": 0, "": 1, "Gallery_01": 1, "Main": 1,
+    "Side": 2, "Back": 3, "Top": 4, "Top_01": 5, "Top_02": 6,
+}
+
+
+def resolve_variation_roles(entries: list[dict]) -> list[str]:
+    """Effective role per entry, demoting extra variation photos.
+
+    ``entries`` are ``{role, view, attributes}`` dicts for one product.
+    Within one binding (same attribute tuple) exactly one photo keeps
+    the ``variation`` role -- the best view (Front before Side), first
+    in list order on a tie -- and the rest become ``gallery``.
+    """
+    roles = [str(e.get("role") or "") for e in entries]
+    groups: dict[tuple, list[int]] = {}
+    for i, entry in enumerate(entries):
+        if roles[i] != "variation":
+            continue
+        key = tuple(sorted((entry.get("attributes") or {}).items()))
+        if key:
+            groups.setdefault(key, []).append(i)
+    for indexes in groups.values():
+        if len(indexes) < 2:
+            continue
+        chosen = min(
+            indexes,
+            key=lambda i: (VARIATION_VIEW_PRIORITY.get(
+                str(entries[i].get("view") or ""), 7), i))
+        for i in indexes:
+            if i != chosen:
+                roles[i] = "gallery"
+    return roles
+
+
 def luxbaz_profile() -> ImageProfile:
     """Built-in reference profile: exactly the current Luxbaz behaviour."""
     return ImageProfile(
@@ -421,4 +460,5 @@ __all__ = [
     "IMAGE_POLICIES", "LUXBAZ_PROFILE_ID", "ImageProfile",
     "ParsedProfileFilename", "RoleRule", "load_image_profile",
     "luxbaz_profile", "normalize_label", "profile_from_bundle",
+    "resolve_variation_roles",
 ]

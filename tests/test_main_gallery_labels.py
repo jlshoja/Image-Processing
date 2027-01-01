@@ -175,3 +175,54 @@ def test_luxbaz_profile_unchanged_by_main_labels():
     assert luxbaz.policy == "main-gallery-count-v1"
     assert luxbaz.view_labels == ()
     assert luxbaz.attribute_values == {}
+
+
+def test_front_and_side_same_colour_one_variation_rest_gallery():
+    """Stage 2: front+side of one colour -> one variation, rest gallery."""
+    from image_processor.profile import resolve_variation_roles
+
+    entries = [
+        {"role": "variation", "view": "Side",
+         "attributes": {"color": "قرمز"}},
+        {"role": "variation", "view": "Front",
+         "attributes": {"color": "قرمز"}},
+        {"role": "variation", "view": "Back",
+         "attributes": {"color": "قرمز"}},
+        {"role": "variation", "view": "Side",
+         "attributes": {"color": "آبی"}},
+        {"role": "featured", "view": "Main", "attributes": {}},
+    ]
+    assert resolve_variation_roles(entries) == [
+        "gallery", "variation", "gallery", "variation", "featured"]
+
+
+def test_customer_profile_gets_own_image_paths(tmp_path):
+    """Stage 2: customer profile -> site-ready-<id>/manifest-<id>.json.
+
+    Luxbaz keeps the shipped paths; an explicitly configured custom
+    path is respected.
+    """
+    import json as _json
+
+    from image_processor.config import Config
+
+    settings = tmp_path / "settings.json"
+    settings.write_text(_json.dumps({"paths": {
+        "final_dir": "data/output/site-ready",
+        "manifest": "data/reports/manifest.json",
+        "color_report": "data/reports/color-report.xlsx",
+    }}), encoding="utf-8")
+    cfg = Config.load(settings, base_dir=tmp_path)
+    customer = cfg.with_profile("mobile-shop")
+    assert customer.final_dir == (
+        tmp_path / "data/output/site-ready-mobile-shop")
+    assert customer.manifest_path == (
+        tmp_path / "data/reports/manifest-mobile-shop.json")
+    assert customer.color_report_path == (
+        tmp_path / "data/reports/color-report-mobile-shop.xlsx")
+    luxbaz = cfg.with_profile("luxbaz_handbag")
+    assert luxbaz.final_dir == tmp_path / "data/output/site-ready"
+    assert luxbaz.manifest_path == tmp_path / "data/reports/manifest.json"
+    custom = cfg.with_paths(final_dir=str(tmp_path / "custom")
+                            ).with_profile("mobile-shop")
+    assert custom.final_dir == tmp_path / "custom"

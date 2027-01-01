@@ -16,6 +16,25 @@ It automates two stages around an external AI editing step:
 The old separate `finalize` stage and `data/output/processed/` intermediate
 folder were removed (v3.0.0): `process` now names and converts in one pass.
 
+
+## Stage 2 (2027-01-01) — customer profiles: own paths, front+side
+
+- A customer profile (`--profile <profile_id>`, anything but
+  `luxbaz_handbag`) writes its own paths so stores never mix:
+  `data/output/site-ready-<profile_id>/`,
+  `data/reports/manifest-<profile_id>.json` and
+  `data/reports/color-report-<profile_id>.xlsx`. Only the shipped
+  default path values are suffixed; an explicitly configured custom
+  path is respected. Luxbaz keeps `site-ready/` + `manifest.json`.
+  The builder command therefore passes the manifest full path
+  `..\product-image-processor\data\reports\manifest-<profile_id>.json`
+  and the importer env `IMAGE_LOCAL_FOLDER` points at
+  `site-ready-<profile_id>` (both filled by the suite scripts).
+- Front + side photos of the same colour: Front becomes the one
+  variation image and the rest become gallery in the manifest; no
+  ambiguity hold. The builder applies the same rule to older
+  manifests that still carry both as variation.
+
 ## Requirements
 
 - Python 3.10 or newer

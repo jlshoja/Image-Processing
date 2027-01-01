@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import replace as _dc_replace
 from pathlib import Path
 
 from .color_detection import detect_color, load_for_color, object_rgb
@@ -43,7 +44,7 @@ from .converter import convert_file, validate_webp
 from .database import load_color_entries, load_database, require_inputs
 from .image_policy import count_verdict, effective_layout
 from .manifest import load_manifest, manifest_records, save_manifest, source_key
-from .profile import ImageProfile
+from .profile import ImageProfile, resolve_variation_roles
 from .naming import (
     build_standard_stem,
     color_filename_token,
@@ -395,20 +396,39 @@ def _process_profile(sources, config, profile: ImageProfile, *, reprocess=False)
                 dest=output_root / folder_name / f"{stem}.webp",
                 rel=f"{folder_name}/{stem}.webp",
             )
-        # Role-count preflight over manifest (same profile) + planned.
+        # Front + side of one colour: exactly one variation image,
+        # the rest gallery.  Resolve over existing manifest entries
+        # plus the planned items, then demote planned extras before
+        # the role-count preflight and the manifest write.  Existing
+        # manifest entries are not rewritten; the builder applies
+        # the same rule when consuming an older manifest.
         pending_keys = {source_key(src, config) for src in files}
-        effective = [
-            dict(zip(("role", "attributes"),
-                     _entry_role_binding(entry, profile)))
-            for key, entry in manifest.items()
+        existing_entries = [
+            entry for key, entry in manifest.items()
             if key not in pending_keys and key not in stale_keys
             and isinstance(entry, dict) and entry.get("output")
             and entry.get("profile_id") in (None, "", profile.profile_id)
             and _entry_sku(entry) == folder_name
-        ] + [
-            {"role": item["parsed"].role,
+        ]
+        combined = []
+        for entry in existing_entries:
+            role, attributes = _entry_role_binding(entry, profile)
+            combined.append({"role": role,
+                             "view": str(entry.get("view") or ""),
+                             "attributes": attributes})
+        combined += [
+            {"role": item["parsed"].role, "view": item["parsed"].view,
              "attributes": dict(item["parsed"].attributes)}
             for item in items
+        ]
+        resolved = resolve_variation_roles(combined)
+        for item, role in zip(items, resolved[len(existing_entries):]):
+            if role != item["parsed"].role:
+                item["parsed"] = _dc_replace(item["parsed"], role=role)
+        # Role-count preflight over manifest (same profile) + planned.
+        effective = [
+            {"role": role, "attributes": entry["attributes"]}
+            for role, entry in zip(resolved, combined)
         ]
         violations = profile.role_violations(effective)
         if violations:

@@ -142,10 +142,33 @@ class Config:
         return replace(self, settings=settings)
 
     def with_profile(self, profile_id: str) -> "Config":
-        """Return a copy selecting a named image profile (CLI ``--profile``)."""
+        """Return a copy selecting a named image profile (CLI ``--profile``).
+
+        A customer profile (anything but ``luxbaz_handbag``) gets its
+        own output paths so stores never mix: ``site-ready-<profile_id>``
+        images, ``manifest-<profile_id>.json`` and
+        ``color-report-<profile_id>.xlsx``.  Only the shipped default
+        path values are suffixed; an explicitly configured custom path
+        (settings.local.json / ``with_paths``) is respected as-is.
+        """
         section = dict(self.settings.get("image_profile") or {})
         section["profile_id"] = profile_id
-        return self.with_sections(image_profile=section)
+        cfg = self.with_sections(image_profile=section)
+        if profile_id and profile_id != "luxbaz_handbag":
+            paths = dict(cfg.settings.get("paths") or {})
+            defaults = {
+                "final_dir": f"data/output/site-ready-{profile_id}",
+                "manifest": f"data/reports/manifest-{profile_id}.json",
+                "color_report":
+                    f"data/reports/color-report-{profile_id}.xlsx",
+            }
+            changed = {}
+            for key, value in defaults.items():
+                if not paths.get(key) or paths[key] == DEFAULT_PATHS[key]:
+                    changed[key] = value
+            if changed:
+                cfg = cfg.with_paths(**changed)
+        return cfg
 
     def with_sections(self, **sections: dict) -> "Config":
         """Return a copy with whole settings sections replaced (additive helper)."""

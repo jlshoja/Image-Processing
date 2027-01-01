@@ -1,5 +1,14 @@
 # Changelog
 
+## 2027-01-01 — Stage 2: per-customer paths, front+side images
+
+- Customer profiles write `site-ready-<profile_id>/`,
+  `manifest-<profile_id>.json` and `color-report-<profile_id>.xlsx`
+  (default paths only; custom configured paths respected, Luxbaz
+  unchanged).
+- Front + side of one colour: one variation image (Front), the rest
+  gallery in the manifest; no ambiguity hold.
+
 ## Unreleased — 2026-12-31 — minimal model / declared-image holds
 
 - Backup first: `backups/product-image-processor-before-minimal-model-20261231`
