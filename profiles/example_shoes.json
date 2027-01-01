@@ -1,7 +1,7 @@
 {
   "profile_id": "example_shoes",
   "schema_version": "profile-bundle.v1",
-  "profile_revision": 2,
+  "profile_revision": 3,
   "catalog": {
     "schema": "catalog-profile.v1",
     "images": {
@@ -29,7 +29,10 @@
         {"label": "side", "role": "variation", "view": "Side"},
         {"label": "بغل", "role": "variation", "view": "Side"},
         {"label": "hero", "role": "featured", "view": "Hero"},
-        {"label": "gallery", "role": "gallery", "view": "Gallery"}
+        {"label": "main", "role": "featured", "view": "Main"},
+        {"label": "اصلی", "role": "featured", "view": "Main"},
+        {"label": "gallery", "role": "gallery", "view": "Gallery"},
+        {"label": "گالری", "role": "gallery", "view": "Gallery"}
       ],
       "default_role": "variation",
       "alt_title_templates": {

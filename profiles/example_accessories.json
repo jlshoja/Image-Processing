@@ -1,7 +1,7 @@
 {
   "profile_id": "example_accessories",
   "schema_version": "profile-bundle.v1",
-  "profile_revision": 1,
+  "profile_revision": 2,
   "catalog": {
     "schema": "catalog-profile.v1",
     "images": {
@@ -20,9 +20,15 @@
       },
       "view_labels": [
         {"label": "hero", "role": "featured", "view": "Hero"},
+        {"label": "main", "role": "featured", "view": "Main"},
+        {"label": "اصلی", "role": "featured", "view": "Main"},
         {"label": "front", "role": "gallery", "view": "Front"},
+        {"label": "جلو", "role": "gallery", "view": "Front"},
+        {"label": "side", "role": "gallery", "view": "Side"},
+        {"label": "بغل", "role": "gallery", "view": "Side"},
         {"label": "back", "role": "gallery", "view": "Back"},
-        {"label": "gallery", "role": "gallery", "view": "Gallery"}
+        {"label": "gallery", "role": "gallery", "view": "Gallery"},
+        {"label": "گالری", "role": "gallery", "view": "Gallery"}
       ],
       "default_role": "gallery",
       "alt_title_templates": {
